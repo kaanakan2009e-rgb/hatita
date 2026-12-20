@@ -1,0 +1,3083 @@
+<!DOCTYPE html>
+<html lang="tr" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Haritam</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root {
+    --tab-h: 64px;
+    --safe-b: env(safe-area-inset-bottom, 0px);
+    --safe-t: env(safe-area-inset-top, 0px);
+    --brand: #2563eb;
+    --brand-soft: rgba(37, 99, 235, .13);
+    --text: #0f172a;
+    --muted: #64748b;
+    --line: rgba(15, 23, 42, .09);
+    --glass: rgba(255, 255, 255, .84);
+    --solid: #ffffff;
+    --chip: #f1f5f9;
+    --danger: #dc2626;
+    --ok: #16a34a;
+    --shadow: 0 10px 32px rgba(15, 23, 42, .22);
+    --card-h: 0px;
+  }
+  html[data-theme="dark"] {
+    --brand: #3b82f6;
+    --brand-soft: rgba(59, 130, 246, .2);
+    --text: #e8eefc;
+    --muted: #94a3b8;
+    --line: rgba(255, 255, 255, .1);
+    --glass: rgba(17, 24, 39, .84);
+    --solid: #111827;
+    --chip: #1f2937;
+    --shadow: 0 10px 32px rgba(0, 0, 0, .55);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; overflow: hidden; background: var(--solid); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+  button { font-family: inherit; color: inherit; cursor: pointer; }
+  [hidden] { display: none !important; }
+  svg { display: block; }
+  #map { position: absolute; inset: 0; background: #dfe6ee; }
+  html[data-theme="dark"] #map { background: #0b1220; }
+
+  .glass { background: var(--glass); -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5);
+    border: 1px solid var(--line); box-shadow: var(--shadow); }
+
+  /* ---------- açılış ---------- */
+  #splash { position: fixed; inset: 0; z-index: 9000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+    background: linear-gradient(160deg, #3b82f6, #1d4ed8); color: #fff; font-size: 26px; font-weight: 800; letter-spacing: .5px;
+    transition: opacity .5s, visibility .5s; }
+  #splash.out { opacity: 0; visibility: hidden; }
+  #splash svg { width: 84px; height: 84px; animation: bob 1.2s ease-in-out infinite; }
+  @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+
+  /* ---------- üst arama ---------- */
+  #top { position: absolute; top: calc(var(--safe-t) + 10px); left: 10px; right: 10px; z-index: 1200; }
+  .search { display: flex; align-items: center; gap: 4px; height: 54px; border-radius: 27px; padding: 0 6px 0 16px; }
+  .search .sic { color: var(--muted); display: grid; place-items: center; }
+  #q { flex: 1; min-width: 0; border: none; background: transparent; color: var(--text); font-size: 16px; padding: 10px 6px; outline: none; font-family: inherit; }
+  #q::placeholder { color: var(--muted); }
+  .icon-btn { width: 40px; height: 40px; border-radius: 50%; border: none; background: transparent; display: grid; place-items: center; color: var(--muted); flex-shrink: 0; }
+  .icon-btn:active { background: var(--chip); }
+  #results { margin-top: 8px; border-radius: 20px; max-height: 52vh; overflow-y: auto; display: none; padding: 6px; }
+  #results.show { display: block; }
+  .res { display: flex; align-items: center; gap: 12px; width: 100%; border: none; background: none; text-align: left; padding: 10px; border-radius: 14px; }
+  .res:active { background: var(--chip); }
+  .res-ic { width: 36px; height: 36px; border-radius: 50%; background: var(--brand-soft); color: var(--brand); display: grid; place-items: center; flex-shrink: 0; font-size: 16px; }
+  .res-tx { display: flex; flex-direction: column; min-width: 0; }
+  .res-tx b { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .res-tx small { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .topchips { display: flex; gap: 8px; margin-top: 8px; }
+  .chip-pill { display: inline-flex; align-items: center; gap: 6px; border: none; border-radius: 18px; padding: 8px 14px; font-size: 13px; font-weight: 600; }
+  #offlinePill { color: #b45309; }
+  #installBtn { color: var(--brand); }
+
+  /* ---------- sağ butonlar ---------- */
+  #fabsTop { position: absolute; right: 10px; top: calc(var(--safe-t) + 124px); z-index: 1100; display: flex; flex-direction: column; gap: 10px; }
+  .fab { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; color: var(--text); }
+  .fab:active { transform: scale(.93); }
+  .fab.on { background: var(--brand); color: #fff; }
+  .zoompill { border-radius: 23px; display: flex; flex-direction: column; overflow: hidden; }
+  .zoompill button { width: 46px; height: 42px; border: none; background: transparent; display: grid; place-items: center; color: var(--text); }
+  .zoompill button:active { background: var(--chip); }
+  .zoompill hr { border: none; border-top: 1px solid var(--line); margin: 0 10px; }
+  #locFab { position: absolute; right: 10px; z-index: 1100; bottom: calc(var(--tab-h) + var(--safe-b) + 30px + var(--card-h)); transition: bottom .25s; color: var(--brand); }
+  #recenter { position: absolute; right: 10px; z-index: 1350; bottom: calc(var(--safe-b) + 150px); color: var(--brand); }
+
+  /* ---------- alt sekmeler ---------- */
+  #tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 1300; height: calc(var(--tab-h) + var(--safe-b)); padding-bottom: var(--safe-b);
+    display: grid; grid-template-columns: repeat(4, 1fr); border-radius: 22px 22px 0 0; border-bottom: none; }
+  .tabbtn { position: relative; border: none; background: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 11px; font-weight: 600; color: var(--muted); }
+  .tabic { width: 52px; height: 30px; border-radius: 15px; display: grid; place-items: center; transition: background .2s, color .2s; }
+  .tabbtn.on { color: var(--brand); }
+  .tabbtn.on .tabic { background: var(--brand-soft); }
+  .badge { position: absolute; top: 6px; left: calc(50% + 8px); min-width: 18px; height: 18px; border-radius: 9px; padding: 0 5px; background: var(--brand); color: #fff; font-style: normal; font-size: 10px; font-weight: 700; display: grid; place-items: center; }
+  .badge.zero { display: none; }
+
+  /* ---------- alt panel (sheet) ---------- */
+  #sheet { position: fixed; left: 0; right: 0; bottom: calc(var(--tab-h) + var(--safe-b)); z-index: 1250; max-height: 64vh; border-radius: 26px 26px 0 0; border-bottom: none;
+    display: flex; flex-direction: column; visibility: hidden; transform: translateY(calc(100% + var(--tab-h) + 30px));
+    transition: transform .32s cubic-bezier(.2, .8, .2, 1), visibility 0s .32s; }
+  #sheet.open { visibility: visible; transform: none; transition: transform .32s cubic-bezier(.2, .8, .2, 1), visibility 0s; }
+  #sheetHead { flex-shrink: 0; padding: 8px 16px 6px; touch-action: none; }
+  .grab { width: 42px; height: 5px; border-radius: 3px; background: var(--line); margin: 0 auto 8px; background: rgba(120, 130, 150, .4); }
+  .sheet-title { display: flex; align-items: center; justify-content: space-between; }
+  .sheet-title h2 { font-size: 20px; font-weight: 800; }
+  #sheetBody { overflow-y: auto; overscroll-behavior: contain; padding: 4px 16px 18px; flex: 1; min-height: 0; }
+  .sec { display: none; }
+  .sec.on { display: block; }
+  .hint { font-size: 13px; color: var(--muted); line-height: 1.5; margin: 6px 0 10px; }
+  h4 { font-size: 14px; font-weight: 700; margin: 14px 0 6px; }
+  .panel { background: var(--chip); border-radius: 18px; padding: 14px; margin-bottom: 14px; }
+  .panel h4 { margin-top: 0; font-size: 15px; }
+  .panel .btn { background: var(--solid); }
+  .panel .btn.primary { background: var(--brand); }
+  .panel .btn.danger-solid { background: var(--danger); }
+  .panel input[type=text], .panel input[type=url] { background: var(--solid); }
+
+  /* ---------- butonlar & formlar ---------- */
+  .btn { border: none; background: var(--chip); color: var(--text); border-radius: 14px; padding: 12px 14px; font-size: 14px; font-weight: 700;
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px; flex: 1; min-width: 0; transition: transform .1s; }
+  .btn:active { transform: scale(.97); }
+  .btn.primary { background: var(--brand); color: #fff; }
+  .btn.danger { background: rgba(220, 38, 38, .12); color: var(--danger); }
+  .btn.danger-solid { background: var(--danger); color: #fff; }
+  .btn.big { width: 100%; padding: 14px; font-size: 15px; margin: 8px 0; }
+  .btn:disabled { opacity: .5; }
+  .row { display: flex; gap: 8px; margin: 8px 0; flex-wrap: wrap; }
+  input[type=text], input[type=url], input[type=search], textarea, select {
+    width: 100%; background: var(--chip); color: var(--text); border: 1.5px solid transparent; border-radius: 12px; padding: 12px; font-size: 16px; font-family: inherit; outline: none; }
+  input:focus, textarea:focus, select:focus { border-color: var(--brand); }
+  input:disabled { opacity: .6; }
+  label.lbl { display: block; font-size: 12px; font-weight: 700; color: var(--muted); margin: 10px 2px 5px; text-transform: uppercase; letter-spacing: .4px; }
+  .toggle { display: flex; align-items: center; gap: 10px; font-size: 14px; margin: 10px 0; }
+  .toggle input { width: 44px; height: 26px; appearance: none; -webkit-appearance: none; border-radius: 13px; background: var(--line); background: rgba(120,130,150,.35); position: relative; transition: background .2s; flex-shrink: 0; }
+  .toggle input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform .2s; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
+  .toggle input:checked { background: var(--brand); }
+  .toggle input:checked::after { transform: translateX(18px); }
+  .chips { display: flex; gap: 8px; overflow-x: auto; padding: 4px 0 8px; scrollbar-width: none; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chipf { flex-shrink: 0; border: 1.5px solid transparent; background: var(--chip); border-radius: 18px; padding: 8px 13px; font-size: 13px; font-weight: 600; }
+  .chipf.on { background: var(--brand-soft); border-color: var(--brand); color: var(--brand); }
+  details { font-size: 13px; color: var(--muted); line-height: 1.6; margin: 8px 0; }
+  details summary { font-weight: 700; color: var(--text); cursor: pointer; }
+  .bar { height: 10px; background: var(--chip); border-radius: 6px; overflow: hidden; margin: 10px 0; }
+  .panel .bar { background: var(--solid); }
+  .bar > div { height: 100%; width: 0; background: linear-gradient(90deg, #3b82f6, #6366f1); transition: width .2s; }
+  .empty { padding: 28px 10px; text-align: center; color: var(--muted); font-size: 14px; line-height: 1.6; }
+  .mchip { display: inline-block; background: var(--solid); border-radius: 12px; padding: 4px 10px; margin: 3px 4px 0 0; font-size: 12px; font-weight: 600; }
+
+  /* ---------- yer listesi ---------- */
+  .pt { display: flex; align-items: center; gap: 12px; width: 100%; border: none; background: none; text-align: left; padding: 10px 4px; border-bottom: 1px solid var(--line); }
+  .pt:active { background: var(--chip); }
+  .pt-ic { width: 42px; height: 42px; border-radius: 50%; background: var(--c, #8b5cf6); display: grid; place-items: center; font-size: 19px; flex-shrink: 0; box-shadow: 0 3px 8px rgba(0,0,0,.2); }
+  .pt-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .pt-tx b { font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pt-tx small { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pt-d { font-size: 12px; font-weight: 700; color: var(--brand); flex-shrink: 0; }
+  .tools { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 14px; }
+  .tools .btn { flex-direction: column; gap: 4px; font-size: 12px; padding: 10px 4px; }
+
+  /* ---------- yer kartı & rota kartı ---------- */
+  .floatcard { position: absolute; left: 10px; right: 10px; bottom: calc(var(--tab-h) + var(--safe-b) + 10px); z-index: 1240; border-radius: 24px; padding: 14px; animation: up .28s cubic-bezier(.2, .8, .2, 1); }
+  @keyframes up { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+  .card-head { display: flex; gap: 12px; align-items: flex-start; }
+  .card-ic { width: 48px; height: 48px; border-radius: 16px; background: var(--c); display: grid; place-items: center; font-size: 24px; flex-shrink: 0; box-shadow: 0 4px 12px rgba(0,0,0,.25); }
+  .card-tt { flex: 1; min-width: 0; }
+  .card-tt h2 { font-size: 18px; font-weight: 800; line-height: 1.25; word-break: break-word; }
+  .card-tt p { font-size: 13px; color: var(--muted); margin-top: 3px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .tag { display: inline-block; font-size: 11px; font-weight: 700; color: var(--brand); background: var(--brand-soft); padding: 3px 8px; border-radius: 10px; margin-top: 6px; }
+  .card-note { margin-top: 10px; padding: 10px 12px; background: var(--chip); border-radius: 12px; font-size: 13px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
+  .qa { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; }
+  .qa button { border: none; background: var(--chip); border-radius: 16px; padding: 10px 2px 8px; display: flex; flex-direction: column; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; color: var(--text); }
+  .qa button:active { transform: scale(.95); }
+  .qa button.primary { background: var(--brand); color: #fff; }
+  .qa button.danger { color: var(--danger); }
+  .modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+  .mode { border: 2px solid transparent; background: var(--chip); border-radius: 16px; padding: 10px 4px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .mode b { font-size: 15px; font-weight: 800; }
+  .mode small { font-size: 11px; color: var(--muted); font-weight: 600; }
+  .mode.on { border-color: var(--brand); background: var(--brand-soft); color: var(--brand); }
+  .rc-actions { display: flex; gap: 8px; margin-top: 12px; }
+
+  /* ---------- rota listesi ---------- */
+  .summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 0; }
+  .summary b { font-size: 24px; font-weight: 800; display: block; }
+  .summary small { color: var(--muted); font-size: 13px; }
+  .summary .btn { flex: 0 0 auto; padding: 10px 14px; }
+  .step { display: flex; gap: 12px; padding: 11px 2px; border-bottom: 1px solid var(--line); align-items: center; }
+  .step-ic { width: 34px; height: 34px; border-radius: 50%; background: var(--brand-soft); color: var(--brand); display: grid; place-items: center; flex-shrink: 0; }
+  .step-tx { font-size: 14px; font-weight: 600; display: flex; flex-direction: column; }
+  .step-tx small { color: var(--muted); font-weight: 500; font-size: 12px; margin-top: 2px; }
+
+  /* ---------- navigasyon ---------- */
+  #navTop { position: absolute; top: calc(var(--safe-t) + 10px); left: 10px; right: 10px; z-index: 1350; border-radius: 24px; background: linear-gradient(135deg, #2563eb, #1d4ed8);
+    color: #fff; display: flex; gap: 14px; padding: 14px 16px; align-items: center; box-shadow: var(--shadow); }
+  .nt-ic { width: 60px; height: 60px; border-radius: 18px; background: rgba(255,255,255,.18); display: grid; place-items: center; flex-shrink: 0; }
+  .nt-ic svg { stroke-width: 2.6; }
+  .nt-d { font-size: 30px; font-weight: 800; line-height: 1.1; }
+  .nt-s { font-size: 16px; font-weight: 600; opacity: .95; margin-top: 2px; }
+  #navBottom { position: absolute; left: 10px; right: 10px; bottom: calc(var(--safe-b) + 10px); z-index: 1350; border-radius: 24px; padding: 12px 14px; display: flex; align-items: center; gap: 10px; }
+  .nb-stats { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; text-align: center; }
+  .nb-stats b { display: block; font-size: 17px; font-weight: 800; }
+  .nb-stats small { font-size: 10px; color: var(--muted); font-weight: 600; }
+  #navBottom .btn { flex: 0 0 auto; padding: 12px 16px; }
+  body.nav #top, body.nav #fabsTop, body.nav #tabbar, body.nav #sheet, body.nav #locFab, body.nav #card, body.nav #routeCard { display: none !important; }
+
+  /* ---------- ölçüm ---------- */
+  #measureBar { position: absolute; left: 10px; right: 10px; bottom: calc(var(--tab-h) + var(--safe-b) + 10px); z-index: 1240; border-radius: 22px; padding: 12px 14px; animation: up .25s; }
+  #measureBar .mt { display: flex; align-items: baseline; justify-content: space-between; }
+  #measureBar b { font-size: 26px; font-weight: 800; }
+  #measureBar small { color: var(--muted); font-size: 12px; }
+
+  /* ---------- modal ---------- */
+  .modal-wrap { position: fixed; inset: 0; z-index: 8000; display: flex; align-items: flex-end; justify-content: center; opacity: 0; transition: opacity .2s; }
+  .modal-wrap.in { opacity: 1; }
+  .modal-bg { position: absolute; inset: 0; background: rgba(2, 6, 23, .55); }
+  .modal { position: relative; width: 100%; max-width: 480px; background: var(--solid); border-radius: 26px 26px 0 0; padding: 20px 18px calc(18px + var(--safe-b)); max-height: 88vh; overflow-y: auto;
+    transform: translateY(30px); transition: transform .25s cubic-bezier(.2, .8, .2, 1); box-shadow: var(--shadow); }
+  .modal-wrap.in .modal { transform: none; }
+  .modal h3 { font-size: 19px; font-weight: 800; margin-bottom: 6px; }
+  .modal p { font-size: 14px; color: var(--muted); line-height: 1.5; margin-bottom: 4px; }
+  .mrow { display: flex; gap: 10px; margin-top: 16px; }
+  .catgrid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .catchip { display: flex; align-items: center; gap: 8px; border: 2px solid transparent; background: var(--chip); border-radius: 14px; padding: 9px 12px; font-size: 13px; font-weight: 700; }
+  .catchip span { width: 30px; height: 30px; border-radius: 50%; background: var(--c); display: grid; place-items: center; font-size: 15px; }
+  .catchip.on { border-color: var(--c); }
+  .layeropt { display: flex; align-items: center; gap: 14px; width: 100%; border: 2px solid transparent; background: var(--chip); border-radius: 16px; padding: 10px; margin-top: 8px; font-size: 15px; font-weight: 700; text-align: left; }
+  .layeropt i { width: 54px; height: 54px; border-radius: 12px; flex-shrink: 0; box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); }
+  .layeropt.on { border-color: var(--brand); background: var(--brand-soft); }
+
+  #toast { position: absolute; top: calc(var(--safe-t) + 78px); left: 50%; transform: translateX(-50%) translateY(-10px); background: rgba(15, 23, 42, .92); color: #fff; padding: 10px 16px; border-radius: 22px;
+    font-size: 14px; font-weight: 600; z-index: 7000; opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; max-width: 90%; text-align: center; }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* ---------- harita öğeleri ---------- */
+  .leaflet-bottom { margin-bottom: calc(var(--tab-h) + var(--safe-b)); }
+  body.nav .leaflet-bottom { margin-bottom: calc(100px + var(--safe-b)); }
+  .leaflet-control-attribution { background: var(--glass) !important; color: var(--muted) !important; font-size: 10px; border-radius: 8px 0 0 0; }
+  .leaflet-control-attribution a { color: var(--muted) !important; }
+  .leaflet-control-scale-line { background: var(--glass); color: var(--text); border-color: var(--muted); font-size: 10px; }
+  .pin { width: 38px; height: 38px; background: var(--c); border-radius: 50% 50% 50% 0; transform: rotate(-45deg); display: flex; align-items: center; justify-content: center;
+    border: 3px solid #fff; box-shadow: 0 5px 12px rgba(0, 0, 0, .4); }
+  .pin span { transform: rotate(45deg); font-size: 17px; line-height: 1; }
+  .pin span:empty { width: 12px; height: 12px; border-radius: 50%; background: #fff; display: block; }
+  .pin.drop { animation: drop .35s cubic-bezier(.3, 1.4, .5, 1); }
+  @keyframes drop { from { transform: rotate(-45deg) translate(-30px, 30px) scale(.6); opacity: 0; } to { transform: rotate(-45deg); opacity: 1; } }
+  .me { position: relative; width: 22px; height: 22px; }
+  .me b { position: absolute; inset: 0; border-radius: 50%; background: #2563eb; border: 3px solid #fff; box-shadow: 0 0 0 0 rgba(37, 99, 235, .5); animation: pulse 2s infinite; }
+  .me .cone { position: absolute; inset: 0; display: none; transition: transform .3s; }
+  .me.hd .cone { display: block; }
+  .me .cone::before { content: ""; position: absolute; left: 50%; top: -17px; margin-left: -10px; border-left: 10px solid transparent; border-right: 10px solid transparent; border-bottom: 18px solid rgba(37, 99, 235, .55); }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(37, 99, 235, .55); } 70% { box-shadow: 0 0 0 16px rgba(37, 99, 235, 0); } 100% { box-shadow: 0 0 0 0 rgba(37, 99, 235, 0); } }
+  .mem span { background: #fff; color: #111; border: 2px solid #ea580c; border-radius: 14px; padding: 3px 9px; font-size: 12px; font-weight: 700; white-space: nowrap; box-shadow: 0 2px 6px rgba(0,0,0,.4); }
+  .mdot { width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 3px solid #f59e0b; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
+
+  /* ---------- trafik işaretleri ---------- */
+  .inf { position: relative; width: 26px; height: 26px; border-radius: 50%; background: #fff; border: 3px solid var(--c); display: grid; place-items: center; font-size: 12px; line-height: 1; box-shadow: 0 2px 6px rgba(0,0,0,.45); }
+  .inf.big { width: 38px; height: 38px; font-size: 18px; border-width: 4px; }
+  .inf i { position: absolute; bottom: -10px; left: 50%; transform: translateX(-50%); background: #fff; color: #111; border: 2px solid var(--c); border-radius: 8px; padding: 0 4px; font-size: 10px; font-weight: 800; font-style: normal; line-height: 14px; }
+
+  /* ---------- sürüş paneli (hız, sınır, kamera) ---------- */
+  #hud { position: absolute; left: 10px; z-index: 1230; display: flex; align-items: flex-end; gap: 10px; pointer-events: none;
+    bottom: calc(var(--tab-h) + var(--safe-b) + 44px + var(--card-h)); transition: bottom .25s; }
+  #hud > * { pointer-events: auto; }
+  body.nav #hud { bottom: calc(var(--safe-b) + 108px); }
+  .limit { width: 66px; height: 66px; border-radius: 50%; background: #fff; border: 7px solid #e11d48; color: #111; display: grid; place-items: center; font-size: 25px; font-weight: 900; box-shadow: var(--shadow); flex-shrink: 0; }
+  .limit.est { border-style: dashed; font-size: 22px; }
+  .limit.none { border-color: #94a3b8; color: #94a3b8; font-size: 20px; }
+  .spd { width: 66px; height: 66px; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; flex-shrink: 0; }
+  .spd b { font-size: 24px; font-weight: 900; line-height: 1; }
+  .spd small { font-size: 10px; font-weight: 700; color: var(--muted); margin-top: 2px; }
+  .spd.over { background: #dc2626; border-color: #dc2626; color: #fff; }
+  .spd.over small { color: #fff; }
+  .camchip { background: #dc2626; color: #fff; border-radius: 22px; padding: 10px 14px; font-size: 15px; font-weight: 800; display: flex; align-items: center; gap: 6px; box-shadow: var(--shadow); animation: blink 1s infinite; white-space: nowrap; }
+  @keyframes blink { 50% { opacity: .72; } }
+  #zoomPill { color: var(--muted); }
+
+  /* ---------- harita türü ızgarası, kapı numarası, fotoğraflar ---------- */
+  .layergrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+  .layergrid .layeropt { flex-direction: column; align-items: stretch; gap: 8px; margin-top: 0; padding: 8px; font-size: 13px; text-align: center; }
+  .layergrid .layeropt i { width: 100%; height: 56px; }
+  .hn { display: inline-block; min-width: 20px; background: #fff; color: #111; border: 1.5px solid #64748b; border-radius: 9px; font-size: 11px; font-weight: 800; text-align: center; line-height: 15px; padding: 0 4px; box-shadow: 0 1px 3px rgba(0,0,0,.4); }
+  a.btn { text-decoration: none; }
+  .ph-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
+  .ph-grid figure { margin: 0; border-radius: 14px; overflow: hidden; background: var(--chip); cursor: pointer; }
+  .ph-grid img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; background: var(--chip); }
+  .ph-grid figcaption { font-size: 11px; color: var(--muted); padding: 6px 8px; line-height: 1.3; }
+  .ph-big { width: 100%; border-radius: 14px; display: block; margin-bottom: 8px; }
+  .modal details input { margin-top: 8px; }
+
+  /* ---------- yakındaki yerler, hava ---------- */
+  .nearchips { display: flex; gap: 8px; overflow-x: auto; margin-top: 8px; margin-right: 58px; padding: 2px 0 4px; scrollbar-width: none; }
+  .nearchips::-webkit-scrollbar { display: none; }
+  .nc { flex-shrink: 0; cursor: pointer; color: var(--text); }
+  .nc.on { background: var(--brand); color: #fff; }
+  .wx { margin-top: 10px; font-size: 13px; font-weight: 700; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<div id="splash">
+  <svg viewBox="0 0 64 64"><path d="M32 6c-10 0-18 8-18 18 0 13 18 34 18 34s18-21 18-34C50 14 42 6 32 6z" fill="#fff"/><circle cx="32" cy="24" r="7" fill="#2563eb"/></svg>
+  <div id="splashName">Haritam</div>
+</div>
+
+<div id="map"></div>
+
+<header id="top">
+  <div class="search glass">
+    <span class="sic" data-i="search"></span>
+    <input id="q" type="search" placeholder="Yer, adres veya koordinat ara" enterkeyhint="search" autocomplete="off" autocorrect="off">
+    <button class="icon-btn" id="qClear" data-i="x" hidden aria-label="Temizle"></button>
+    <button class="icon-btn" id="themeBtn" aria-label="Tema"></button>
+  </div>
+  <div id="results" class="glass"></div>
+  <div class="topchips">
+    <button class="chip-pill glass" id="installBtn" hidden><span data-i="download" data-s="16"></span> Uygulamayı yükle</button>
+    <div class="chip-pill glass" id="offlinePill" hidden>Çevrimdışı</div>
+    <div class="chip-pill glass" id="zoomPill" hidden>Kameralar için yakınlaş</div>
+  </div>
+  <div class="nearchips" id="nearChips"></div>
+</header>
+
+<div id="fabsTop">
+  <button class="fab glass" id="layerBtn" data-i="layers" aria-label="Harita türü"></button>
+  <button class="fab glass" id="trafficBtn" data-i="camera" aria-label="Trafik ve uyarılar"></button>
+  <div class="zoompill glass">
+    <button id="zIn" data-i="plus" aria-label="Yakınlaş"></button><hr>
+    <button id="zOut" data-i="minus" aria-label="Uzaklaş"></button>
+  </div>
+  <button class="fab glass" id="rulerBtn" data-i="ruler" aria-label="Mesafe ölç"></button>
+  <button class="fab glass" id="driveFab" data-i="gauge" aria-label="Sürüş modu"></button>
+</div>
+<button class="fab glass" id="locFab" data-i="crosshair" aria-label="Konumum"></button>
+<button class="fab glass" id="recenter" data-i="crosshair" hidden aria-label="Merkezle"></button>
+
+<div id="hud" hidden>
+  <div id="hudLimit" class="limit none">–</div>
+  <div id="hudSpd" class="spd glass"><b>–</b><small>km/sa</small></div>
+  <div id="hudCam" class="camchip" hidden></div>
+</div>
+
+<section id="card" class="floatcard glass" hidden></section>
+<section id="routeCard" class="floatcard glass" hidden></section>
+<section id="measureBar" class="glass" hidden>
+  <div class="mt"><div><small>Toplam mesafe</small><br><b id="mTotal">0 m</b></div><small id="mHint">Noktalara dokun</small></div>
+  <div class="rc-actions">
+    <button class="btn" id="mUndo">Geri al</button>
+    <button class="btn" id="mClear">Temizle</button>
+    <button class="btn primary" id="mDone">Bitti</button>
+  </div>
+</section>
+
+<section id="navTop" hidden></section>
+<section id="navBottom" class="glass" hidden></section>
+
+<section id="sheet" class="glass">
+  <div id="sheetHead">
+    <div class="grab"></div>
+    <div class="sheet-title"><h2 id="sheetTitle">Kayıtlı yerler</h2><button class="icon-btn" id="sheetClose" data-i="x" aria-label="Kapat"></button></div>
+  </div>
+  <div id="sheetBody">
+
+    <!-- YERLER -->
+    <div class="sec on" id="sec-points">
+      <input type="search" id="ptFilter" placeholder="Kayıtlı yerlerde ara">
+      <div class="chips" id="catFilter"></div>
+      <div id="list"></div>
+      <div class="tools">
+        <button class="btn" id="expJson"><span data-i="download" data-s="20"></span>JSON</button>
+        <button class="btn" id="expGpx"><span data-i="download" data-s="20"></span>GPX</button>
+        <button class="btn" id="impBtn"><span data-i="upload" data-s="20"></span>İçe aktar</button>
+      </div>
+      <input type="file" id="impFile" accept=".json,.gpx,application/json,application/gpx+xml,text/xml" hidden>
+    </div>
+
+    <!-- ROTA -->
+    <div class="sec" id="sec-route"></div>
+
+    <!-- ÇEVRİMDIŞI -->
+    <div class="sec" id="sec-offline">
+      <p class="hint">Gezdiğin yerler otomatik kaydedilir. Ekrandaki alanı önceden indirirsen internetsiz de açılır. Arama ve rota hesabı internet ister.</p>
+      <div class="panel">
+        <h4>Bu ekrandaki alanı indir</h4>
+        <p class="hint" id="dlLayer"></p>
+        <label class="lbl">En yüksek yakınlaştırma</label>
+        <select id="maxZoom">
+          <option value="14">14 · şehir geneli</option>
+          <option value="15">15 · mahalle</option>
+          <option value="16" selected>16 · sokak</option>
+          <option value="17">17 · bina detayı</option>
+        </select>
+        <div class="row">
+          <button class="btn primary" id="dlBtn"><span data-i="download" data-s="18"></span> İndir</button>
+          <button class="btn" id="dlCancel">İptal</button>
+        </div>
+        <div class="bar"><div id="dlBar"></div></div>
+        <p class="hint" id="dlText"></p>
+      </div>
+      <div class="panel">
+        <h4>Kayıtlı harita parçaları</h4>
+        <p class="hint" id="tileStats"></p>
+        <button class="btn danger" id="clearTiles" style="width:100%"><span data-i="trash" data-s="18"></span> Hepsini sil</button>
+      </div>
+      <p class="hint">Not: OpenStreetMap sunucusu toplu indirmeye karşıdır. Bu yüzden tek seferde en fazla 500 parça indirilir.</p>
+    </div>
+
+    <!-- PAYLAŞ -->
+    <div class="sec" id="sec-share">
+      <div class="panel">
+        <h4>Benim uygulamam</h4>
+        <p class="hint">Paylaştığın yer, adres ve oda linkleri bu site adresine gider. Adı değiştirirsen sayfa başlığında ve açılış ekranında görünür.</p>
+        <label class="lbl">Uygulama adı</label>
+        <input type="text" id="appNameIn" maxlength="30" autocomplete="off">
+        <label class="lbl">Site adresim</label>
+        <input type="url" id="siteUrlIn" autocapitalize="none" autocomplete="off">
+        <div class="row">
+          <button class="btn primary" id="brandSave">Kaydet</button>
+          <button class="btn" id="shareMeBtn">Konumumu paylaş</button>
+        </div>
+      </div>
+      <div class="panel">
+        <h4>Link ile paylaş</h4>
+        <p class="hint">Kayıtlı yerlerini tek bir linke çevirir. Linke tıklayan kişi yerleri kendi haritasına ekleyebilir.</p>
+        <button class="btn primary big" id="linkBtn" style="margin-bottom:0"><span data-i="share" data-s="18"></span> Yerlerimi link olarak paylaş</button>
+      </div>
+      <div class="panel">
+        <h4>Ortak harita odası (canlı)</h4>
+        <p class="hint">Aynı oda koduna bağlananlar birbirinin eklediği yerleri ve istenirse canlı konumunu görür.</p>
+        <details>
+          <summary>Kurulum (bir kere, ücretsiz)</summary>
+          1) console.firebase.google.com adresinde proje oluştur.<br>
+          2) Build → Realtime Database → Create Database → "Test mode" seç.<br>
+          3) Üstte çıkan https://....firebaseio.com adresini aşağıya yapıştır.<br>
+          Test modunda adresi ve oda kodunu bilen herkes okuyup yazabilir. Oda kodunu uzun yap, hassas yer kaydetme.
+        </details>
+        <label class="lbl">Firebase adresi</label>
+        <input type="url" id="fbUrl" placeholder="https://proje-default-rtdb.firebaseio.com">
+        <label class="lbl">Oda kodu</label>
+        <input type="text" id="roomCode" placeholder="örn. kamp2026x" autocapitalize="none" autocomplete="off">
+        <label class="lbl">Senin adın</label>
+        <input type="text" id="myName" placeholder="Adın">
+        <div class="row">
+          <button class="btn" id="randBtn">Rastgele kod</button>
+          <button class="btn primary" id="connBtn">Odaya bağlan</button>
+        </div>
+        <label class="toggle"><input type="checkbox" id="shareLocChk"><span>Canlı konumumu odayla paylaş</span></label>
+        <div class="row">
+          <button class="btn" id="sendAllBtn">Tüm yerlerimi gönder</button>
+          <button class="btn" id="joinLinkBtn">Katılma linki</button>
+        </div>
+        <p class="hint" id="roomStatus">Bağlı değil</p>
+        <div id="memberList"></div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<nav id="tabbar" class="glass">
+  <button class="tabbtn" data-tab="points"><span class="tabic" data-i="bookmark"></span><span>Yerler</span><em class="badge zero" id="count">0</em></button>
+  <button class="tabbtn" data-tab="route"><span class="tabic" data-i="nav"></span><span>Rota</span></button>
+  <button class="tabbtn" data-tab="offline"><span class="tabic" data-i="download"></span><span>Çevrimdışı</span></button>
+  <button class="tabbtn" data-tab="share"><span class="tabic" data-i="users"></span><span>Paylaş</span></button>
+</nav>
+
+<div id="toast"></div>
+<div id="modalRoot"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  // =====================================================
+  //  Yardımcılar
+  // =====================================================
+  const $ = function (id) { return document.getElementById(id); };
+  const esc = function (s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  };
+  const sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  const rid = function () { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); };
+
+  // ---- ikonlar (Feather tarzı çizgi ikonlar) ----
+  const ICONS = {
+    search: '<circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>',
+    pin: '<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>',
+    nav: '<polygon points="3 11 22 2 13 21 11 13 3 11"/>',
+    layers: '<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>',
+    crosshair: '<circle cx="12" cy="12" r="10"/><line x1="22" y1="12" x2="18" y2="12"/><line x1="6" y1="12" x2="2" y2="12"/><line x1="12" y1="6" x2="12" y2="2"/><line x1="12" y1="22" x2="12" y2="18"/>',
+    x: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
+    trash: '<polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>',
+    edit: '<path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/>',
+    plus: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
+    minus: '<line x1="5" y1="12" x2="19" y2="12"/>',
+    check: '<polyline points="20 6 9 17 4 12"/>',
+    copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+    share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>',
+    sun: '<circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>',
+    moon: '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>',
+    download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
+    upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>',
+    users: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+    bookmark: '<path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>',
+    flag: '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/>',
+    up: '<line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/>',
+    left: '<polyline points="14 9 9 4 4 9"/><path d="M20 20h-7a4 4 0 0 1-4-4V4"/>',
+    right: '<polyline points="10 9 15 4 20 9"/><path d="M4 20h7a4 4 0 0 0 4-4V4"/>',
+    uturn: '<polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/>',
+    refresh: '<polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>',
+    clock: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+    ruler: '<path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/>',
+    car: '<path d="M5 17h14M3 13l2-6h14l2 6v4h-2a2 2 0 0 1-4 0H9a2 2 0 0 1-4 0H3z"/><line x1="3" y1="13" x2="21" y2="13"/>',
+    bike: '<circle cx="5.5" cy="17.5" r="3.5"/><circle cx="18.5" cy="17.5" r="3.5"/><path d="M12 17.5V13l-3-4h5l2 4.5M15 5h2"/>',
+    walk: '<circle cx="13" cy="4" r="2"/><path d="M8 21l3-7-2-3 3-3 3 3h3M11 14l3 2v5"/>',
+    camera: '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>',
+    gauge: '<path d="M12 14l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
+    image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/>'
+  };
+  function ic(n, s) {
+    s = s || 22;
+    return '<svg viewBox="0 0 24 24" width="' + s + '" height="' + s + '" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICONS[n] || '') + '</svg>';
+  }
+  function hydrate(root) {
+    (root || document).querySelectorAll('[data-i]').forEach(function (el) {
+      el.innerHTML = ic(el.dataset.i, +el.dataset.s || 22);
+    });
+  }
+
+  let toastTimer;
+  function toast(msg) {
+    const t = $('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.classList.remove('show'); }, 2800);
+  }
+
+  function lsGet(k, def) {
+    try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? def : v; }
+    catch (e) { return def; }
+  }
+  function lsSet(k, v) {
+    try { localStorage.setItem(k, JSON.stringify(v)); }
+    catch (e) { toast('Kaydedilemedi'); }
+  }
+
+  function hav(lat1, lng1, lat2, lng2) {
+    const R = 6371000, d2r = Math.PI / 180;
+    const dLat = (lat2 - lat1) * d2r, dLng = (lng2 - lng1) * d2r;
+    const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(lat1 * d2r) * Math.cos(lat2 * d2r) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    return 2 * R * Math.asin(Math.sqrt(a));
+  }
+  function fmtDist(m) { return m < 1000 ? Math.round(m) + ' m' : (m / 1000).toFixed(m < 10000 ? 1 : 0) + ' km'; }
+  function fmtDur(s) {
+    const m = Math.max(1, Math.round(s / 60));
+    return m < 60 ? m + ' dk' : Math.floor(m / 60) + ' sa ' + (m % 60) + ' dk';
+  }
+  function clock(ms) { return new Date(ms).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }); }
+  function osmLink(lat, lng) { return 'https://www.openstreetmap.org/?mlat=' + lat + '&mlon=' + lng + '#map=17/' + lat + '/' + lng; }
+
+  async function copyText(t) {
+    try { await navigator.clipboard.writeText(t); toast('Kopyalandı'); }
+    catch (e) {
+      const ta = document.createElement('textarea');
+      ta.value = t; document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); toast('Kopyalandı'); } catch (_) { toast('Kopyalanamadı'); }
+      ta.remove();
+    }
+  }
+  async function shareText(title, text, url) {
+    try {
+      if (navigator.share) { await navigator.share({ title: title, text: text, url: url }); return; }
+    } catch (e) { if (e && e.name === 'AbortError') return; }
+    copyText(url);
+  }
+
+  // =====================================================
+  //  Modal pencereler
+  // =====================================================
+  function openModal(html, opts) {
+    const wrap = document.createElement('div');
+    wrap.className = 'modal-wrap';
+    wrap.innerHTML = '<div class="modal-bg"></div><div class="modal">' + html + '</div>';
+    $('modalRoot').appendChild(wrap);
+    hydrate(wrap);
+    requestAnimationFrame(function () { wrap.classList.add('in'); });
+    const api = {
+      el: wrap.querySelector('.modal'),
+      close: function () { wrap.classList.remove('in'); setTimeout(function () { wrap.remove(); }, 220); }
+    };
+    wrap.querySelector('.modal-bg').addEventListener('click', function () {
+      api.close();
+      if (opts && opts.onCancel) opts.onCancel();
+    });
+    return api;
+  }
+
+  function confirmDlg(title, text, okLabel, danger) {
+    return new Promise(function (res) {
+      const m = openModal('<h3>' + esc(title) + '</h3><p>' + esc(text) + '</p><div class="mrow"><button class="btn" data-x="no">Vazgeç</button><button class="btn ' + (danger ? 'danger-solid' : 'primary') + '" data-x="ok">' + esc(okLabel || 'Tamam') + '</button></div>',
+        { onCancel: function () { res(false); } });
+      m.el.addEventListener('click', function (e) {
+        const b = e.target.closest('[data-x]');
+        if (!b) return;
+        m.close();
+        res(b.dataset.x === 'ok');
+      });
+    });
+  }
+
+  // =====================================================
+  //  Ayarlar & kategoriler & veri
+  // =====================================================
+  const KEY_PTS = 'haritam_noktalar_v1';
+  const KEY_SET = 'haritam_ayar_v1';
+
+  const S = Object.assign({
+    fbUrl: '', room: '', name: '', clientId: rid(),
+    connected: false, shareLoc: false, voice: true,
+    theme: 'auto', layer: '', recents: [],
+    alert: true, mly: '', appName: '', siteUrl: '', traffic: { cam: true, bump: false, sig: false, nums: false, rain: false }
+  }, lsGet(KEY_SET, {}));
+  function saveS() { lsSet(KEY_SET, S); }
+  S.traffic = Object.assign({ cam: true, bump: false, sig: false, nums: false, rain: false }, S.traffic || {});
+  saveS();
+
+  const CATS = [
+    { id: 'star', name: 'Favori', emoji: '⭐', color: '#f59e0b' },
+    { id: 'home', name: 'Ev', emoji: '🏠', color: '#3b82f6' },
+    { id: 'work', name: 'İş', emoji: '💼', color: '#6366f1' },
+    { id: 'food', name: 'Yemek', emoji: '🍽️', color: '#ef4444' },
+    { id: 'cafe', name: 'Kafe', emoji: '☕', color: '#a16207' },
+    { id: 'shop', name: 'Alışveriş', emoji: '🛍️', color: '#ec4899' },
+    { id: 'nature', name: 'Doğa', emoji: '🌲', color: '#16a34a' },
+    { id: 'view', name: 'Manzara', emoji: '📷', color: '#0ea5e9' },
+    { id: 'park', name: 'Park yeri', emoji: '🅿️', color: '#475569' },
+    { id: 'other', name: 'Diğer', emoji: '📍', color: '#8b5cf6' }
+  ];
+  function catOf(id) {
+    return CATS.find(function (c) { return c.id === id; }) || CATS[CATS.length - 1];
+  }
+
+  let points = lsGet(KEY_PTS, []);
+  points.forEach(function (p) { p.cat = p.cat || 'other'; p.note = p.note || ''; });
+  function savePoints() { lsSet(KEY_PTS, points); }
+
+  // =====================================================
+  //  Tema
+  // =====================================================
+  function isDark() {
+    return S.theme === 'dark' || (S.theme === 'auto' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  }
+  function applyTheme() {
+    const d = isDark();
+    document.documentElement.dataset.theme = d ? 'dark' : 'light';
+    const m = document.querySelector('meta[name=theme-color]');
+    if (m) m.setAttribute('content', d ? '#0b1220' : '#ffffff');
+    $('themeBtn').innerHTML = ic(d ? 'sun' : 'moon', 22);
+    return d;
+  }
+
+  // =====================================================
+  //  Çevrimdışı karo önbelleği (IndexedDB)
+  // =====================================================
+  const DB_NAME = 'haritam_tiles', STORE = 'tiles';
+  function openDB() {
+    return new Promise(function (res, rej) {
+      const r = indexedDB.open(DB_NAME, 1);
+      r.onupgradeneeded = function () { r.result.createObjectStore(STORE); };
+      r.onsuccess = function () { res(r.result); };
+      r.onerror = function () { rej(r.error); };
+    });
+  }
+  const dbp = openDB();
+  dbp.catch(function () {});
+
+  function tileGet(key) {
+    return dbp.then(function (db) {
+      return new Promise(function (res, rej) {
+        const r = db.transaction(STORE).objectStore(STORE).get(key);
+        r.onsuccess = function () { res(r.result || null); };
+        r.onerror = function () { rej(r.error); };
+      });
+    });
+  }
+  function tilePut(key, blob) {
+    return dbp.then(function (db) {
+      return new Promise(function (res) {
+        const tx = db.transaction(STORE, 'readwrite');
+        tx.objectStore(STORE).put(blob, key);
+        tx.oncomplete = function () { res(); };
+        tx.onerror = function () { res(); };
+      });
+    }).catch(function () {});
+  }
+  function tileStats() {
+    return dbp.then(function (db) {
+      return new Promise(function (res) {
+        const st = db.transaction(STORE).objectStore(STORE);
+        let n = 0, bytes = 0;
+        const cur = st.openCursor();
+        cur.onsuccess = function () {
+          const c = cur.result;
+          if (c) { n++; bytes += (c.value && c.value.size) || 0; c.continue(); }
+          else res({ n: n, bytes: bytes });
+        };
+        cur.onerror = function () { res({ n: 0, bytes: 0 }); };
+      });
+    }).catch(function () { return { n: 0, bytes: 0 }; });
+  }
+  function tileClear() {
+    return dbp.then(function (db) {
+      return new Promise(function (res) {
+        const tx = db.transaction(STORE, 'readwrite');
+        tx.objectStore(STORE).clear();
+        tx.oncomplete = function () { res(); };
+        tx.onerror = function () { res(); };
+      });
+    }).catch(function () {});
+  }
+
+  const CachedTiles = L.TileLayer.extend({
+    createTile: function (coords, done) {
+      const img = document.createElement('img');
+      img.alt = '';
+      img.setAttribute('role', 'presentation');
+      const url = this.getTileUrl(coords);
+      const key = this.options.cacheName + '/' + coords.z + '/' + coords.x + '/' + coords.y;
+      function show(src, revoke) {
+        img.onload = function () { if (revoke) URL.revokeObjectURL(src); done(null, img); };
+        img.onerror = function () { done(new Error('tile'), img); };
+        img.src = src;
+      }
+      tileGet(key).then(function (blob) {
+        if (blob) { show(URL.createObjectURL(blob), true); return; }
+        fetch(url).then(function (r) {
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          return r.blob();
+        }).then(function (b) {
+          tilePut(key, b);
+          show(URL.createObjectURL(b), true);
+        }).catch(function () { show(url, false); });
+      }).catch(function () { show(url, false); });
+      return img;
+    }
+  });
+
+  // =====================================================
+  //  Harita & katmanlar
+  // =====================================================
+  const LAYERS = {
+    osm: { name: 'Standart', key: 'osm', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', max: 19, att: '&copy; OpenStreetMap katkıcıları', sw: 'linear-gradient(135deg,#ece4d3,#b9d6a0)' },
+    dark: { name: 'Koyu', key: 'dark', url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', sub: 'abcd', max: 19, att: '&copy; OpenStreetMap &copy; CARTO', sw: 'linear-gradient(135deg,#243044,#0b1220)' },
+    sat: { name: 'Uydu', key: 'sat', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', max: 19, att: 'Tiles &copy; Esri', sw: 'linear-gradient(135deg,#2f4f3a,#7a6a47)' },
+    hybrid: { name: 'Uydu + yazılar', key: 'hyb', cache: 'sat', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', over: 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', max: 19, att: 'Tiles &copy; Esri', sw: 'linear-gradient(135deg,#2f4f3a 40%,#e5e7eb 40%,#e5e7eb 55%,#7a6a47 55%)' },
+    voyager: { name: 'Canlı renkli', key: 'voy', url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', sub: 'abcd', max: 19, att: '&copy; OpenStreetMap &copy; CARTO', sw: 'linear-gradient(135deg,#f6e7c9,#9fd3c7)' },
+    light: { name: 'Sade açık', key: 'lig', url: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', sub: 'abcd', max: 19, att: '&copy; OpenStreetMap &copy; CARTO', sw: 'linear-gradient(135deg,#f5f5f5,#d9dde3)' },
+    street: { name: 'Esri cadde', key: 'est', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', max: 19, att: 'Tiles &copy; Esri', sw: 'linear-gradient(135deg,#f3efe6,#f4c76b)' },
+    etopo: { name: 'Esri arazi', key: 'eto', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', max: 19, att: 'Tiles &copy; Esri', sw: 'linear-gradient(135deg,#d7e8c0,#b9c9a0)' },
+    cycle: { name: 'Bisiklet', key: 'cyc', url: 'https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png', sub: 'abc', max: 19, att: '&copy; OpenStreetMap | CyclOSM', sw: 'linear-gradient(135deg,#e8f0d0,#5fb0e8)' },
+    hot: { name: 'İnsani yardım', key: 'hot', url: 'https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png', sub: 'abc', max: 19, att: '&copy; OpenStreetMap | HOT', sw: 'linear-gradient(135deg,#f2e9d8,#d9534f)' },
+    topo: { name: 'Arazi', key: 'topo', url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', sub: 'abc', max: 17, att: '&copy; OpenStreetMap, SRTM | &copy; OpenTopoMap', sw: 'linear-gradient(135deg,#dbe9c6,#c7a77a)' }
+  };
+
+  const map = L.map('map', { zoomControl: false });
+  map.setView([39.0, 35.0], 6);
+  map.attributionControl.setPrefix(false);
+  L.control.scale({ position: 'bottomleft', imperial: false, maxWidth: 90 }).addTo(map);
+
+  const LAYER_OBJS = {};
+  const OVER_OBJS = {};
+  Object.keys(LAYERS).forEach(function (k) {
+    const c = LAYERS[k];
+    LAYER_OBJS[k] = new CachedTiles(c.url, { maxZoom: 19, maxNativeZoom: c.max, subdomains: c.sub || 'abc', cacheName: c.cache || c.key, attribution: c.att });
+    if (c.over) OVER_OBJS[k] = new CachedTiles(c.over, { maxZoom: 19, maxNativeZoom: c.max, cacheName: c.key + '_o', zIndex: 5 });
+  });
+  let curLayer = null, curOver = null;
+  function setLayer(k) {
+    if (!LAYER_OBJS[k]) k = 'osm';
+    if (curLayer) map.removeLayer(curLayer);
+    if (curOver) { map.removeLayer(curOver); curOver = null; }
+    curLayer = LAYER_OBJS[k];
+    curLayer.addTo(map);
+    if (OVER_OBJS[k]) { curOver = OVER_OBJS[k]; curOver.addTo(map); }
+    S.layer = k;
+    saveS();
+    if ($('dlLayer')) $('dlLayer').textContent = 'İndirilecek harita türü: ' + LAYERS[k].name;
+  }
+
+  function applyThemeAndLayer(manual) {
+    const d = applyTheme();
+    if (manual && (S.layer === 'osm' || S.layer === 'dark')) setLayer(d ? 'dark' : 'osm');
+  }
+
+  $('themeBtn').addEventListener('click', function () {
+    S.theme = isDark() ? 'light' : 'dark';
+    saveS();
+    applyThemeAndLayer(true);
+  });
+
+  $('layerBtn').addEventListener('click', function () {
+    const html = '<h3>Harita türü</h3><div class="layergrid">' + Object.keys(LAYERS).map(function (k) {
+      return '<button class="layeropt' + (S.layer === k ? ' on' : '') + '" data-k="' + k + '"><i style="background:' + LAYERS[k].sw + '"></i>' + esc(LAYERS[k].name) + '</button>';
+    }).join('') + '</div>';
+    const m = openModal(html);
+    m.el.addEventListener('click', function (e) {
+      const b = e.target.closest('.layeropt');
+      if (!b) return;
+      setLayer(b.dataset.k);
+      m.close();
+    });
+  });
+
+  $('zIn').addEventListener('click', function () { map.zoomIn(); });
+  $('zOut').addEventListener('click', function () { map.zoomOut(); });
+
+  function focusOn(lat, lng, zoom) {
+    const z = zoom || Math.max(map.getZoom(), 15);
+    const off = Math.min(140, window.innerHeight * 0.18);
+    const pt = map.project([lat, lng], z).add([0, off]);
+    map.flyTo(map.unproject(pt, z), z, { duration: 0.7 });
+  }
+
+  // =====================================================
+  //  Pinler
+  // =====================================================
+  function pinIcon(cat, drop) {
+    let c;
+    if (cat === 'remote') c = { emoji: '📌', color: '#0d9488' };
+    else if (cat === 'tmp') c = { emoji: '', color: '#ef4444' };
+    else if (cat === 'dest') c = { emoji: '🏁', color: '#dc2626' };
+    else c = catOf(cat);
+    return L.divIcon({
+      className: '',
+      html: '<div class="pin' + (drop ? ' drop' : '') + '" style="--c:' + c.color + '"><span>' + c.emoji + '</span></div>',
+      iconSize: [38, 46], iconAnchor: [19, 45]
+    });
+  }
+
+  const markers = {};
+  const roomMarkers = {};
+  const memberMarkers = {};
+  let remotePts = {};
+  let tmpMarker = null;
+
+  function addMarker(p) {
+    markers[p.id] = L.marker([p.lat, p.lng], { icon: pinIcon(p.cat, true) }).addTo(map).on('click', function () {
+      openCard({ kind: 'point', id: p.id });
+      focusOn(p.lat, p.lng);
+    });
+  }
+  function clearTmp() {
+    if (tmpMarker) { map.removeLayer(tmpMarker); tmpMarker = null; }
+  }
+
+  // =====================================================
+  //  Yer ekle / düzenle penceresi
+  // =====================================================
+  function pointDlg(init, title) {
+    return new Promise(function (res) {
+      let cat = init.cat || 'star';
+      const chips = CATS.map(function (c) {
+        return '<button type="button" class="catchip' + (c.id === cat ? ' on' : '') + '" data-cat="' + c.id + '" style="--c:' + c.color + '"><span>' + c.emoji + '</span>' + esc(c.name) + '</button>';
+      }).join('');
+      const m = openModal(
+        '<h3>' + esc(title) + '</h3>' +
+        '<label class="lbl">Ad</label><input id="pdName" type="text" maxlength="80" value="' + esc(init.name || '') + '" placeholder="Örn. Kamp alanı">' +
+        '<label class="lbl">Kategori</label><div class="catgrid">' + chips + '</div>' +
+        '<label class="lbl">Not (isteğe bağlı)</label><textarea id="pdNote" rows="3" maxlength="300" placeholder="Hatırlatma, detay...">' + esc(init.note || '') + '</textarea>' +
+        '<div class="mrow"><button class="btn" data-x="no">Vazgeç</button><button class="btn primary" data-x="ok">Kaydet</button></div>',
+        { onCancel: function () { res(null); } });
+      m.el.addEventListener('click', function (e) {
+        const ch = e.target.closest('.catchip');
+        if (ch) {
+          cat = ch.dataset.cat;
+          m.el.querySelectorAll('.catchip').forEach(function (x) { x.classList.toggle('on', x === ch); });
+          return;
+        }
+        const b = e.target.closest('[data-x]');
+        if (!b) return;
+        if (b.dataset.x === 'no') { m.close(); res(null); return; }
+        const name = m.el.querySelector('#pdName').value.trim() || 'Adsız yer';
+        const note = m.el.querySelector('#pdNote').value.trim();
+        m.close();
+        res({ name: name, cat: cat, note: note });
+      });
+      setTimeout(function () {
+        const i = m.el.querySelector('#pdName');
+        if (i) { i.focus(); i.select(); }
+      }, 260);
+    });
+  }
+
+  function createPoint(lat, lng, r) {
+    const p = { id: rid(), name: r.name, cat: r.cat, note: r.note, lat: lat, lng: lng };
+    if (S.connected) p.shared = true;
+    points.push(p);
+    savePoints();
+    addMarker(p);
+    renderAll();
+    if (S.connected) pushPoint(p);
+    toast('Yer kaydedildi');
+    return p;
+  }
+
+  async function editPoint(id) {
+    const p = points.find(function (x) { return x.id === id; });
+    if (!p) return;
+    const r = await pointDlg(p, 'Yeri düzenle');
+    if (!r) return;
+    p.name = r.name; p.cat = r.cat; p.note = r.note;
+    if (markers[id]) markers[id].setIcon(pinIcon(p.cat, false));
+    savePoints();
+    renderAll();
+    renderCard();
+    if (p.shared && S.connected) pushPoint(p);
+  }
+
+  async function removePoint(id) {
+    const p = points.find(function (x) { return x.id === id; });
+    if (!p) return;
+    const ok = await confirmDlg('Yer silinsin mi?', '"' + p.name + '" kalıcı olarak silinecek.', 'Sil', true);
+    if (!ok) return;
+    points = points.filter(function (x) { return x.id !== id; });
+    if (markers[id]) { map.removeLayer(markers[id]); delete markers[id]; }
+    savePoints();
+    renderAll();
+    if (card && card.kind === 'point' && card.id === id) closeCard();
+    if (p.shared && S.connected) fb('/rooms/' + S.room + '/points/' + id, 'DELETE').catch(function () {});
+  }
+
+  // =====================================================
+  //  Yer kartı
+  // =====================================================
+  const cardEl = $('card');
+  const routeCardEl = $('routeCard');
+  let card = null;
+
+  function cardData() {
+    if (!card) return null;
+    if (card.kind === 'temp') {
+      return { lat: card.lat, lng: card.lng, title: card.title, sub: card.sub, emoji: '📍', color: '#ef4444', note: '', tag: '' };
+    }
+    if (card.kind === 'point') {
+      const p = points.find(function (x) { return x.id === card.id; });
+      if (!p) return null;
+      const k = catOf(p.cat);
+      return { lat: p.lat, lng: p.lng, title: p.name, sub: p.lat.toFixed(5) + ', ' + p.lng.toFixed(5), emoji: k.emoji, color: k.color, note: p.note, tag: k.name + (p.shared ? ' · Ortak' : '') };
+    }
+    if (card.kind === 'remote') {
+      const r = remotePts[card.id];
+      if (!r) return null;
+      return { lat: r.lat, lng: r.lng, title: r.name || 'Yer', sub: 'Ekleyen: ' + (r.by || '?'), emoji: '📌', color: '#0d9488', note: '', tag: 'Odadan' };
+    }
+    if (card.kind === 'infra') {
+      const it = infra[card.id];
+      if (!it) return null;
+      const m = INFRA_META[it.kind];
+      const isCam = !!CAMKIND[it.kind];
+      return {
+        lat: it.lat, lng: it.lng, title: it.name || m.name,
+        sub: (it.ms ? 'Sınır: ' + it.ms + ' km/sa · ' : '') + it.lat.toFixed(5) + ', ' + it.lng.toFixed(5),
+        emoji: m.emoji, color: m.color,
+        note: isCam ? 'Veri OpenStreetMap katkıcılarından gelir; eksik veya eski olabilir. Mobil radar ve geçici kameralar gösterilmez.' : '',
+        tag: m.name
+      };
+    }
+    return null;
+  }
+
+  function qa(act, icon, label, cls) {
+    return '<button data-act="' + act + '" class="' + (cls || '') + '">' + ic(icon, 22) + '<span>' + label + '</span></button>';
+  }
+
+  function renderCard() {
+    const d = cardData();
+    if (!d) { card = null; clearTmp(); updateOverlays(); return; }
+    let actions = qa('route', 'nav', 'Rota', 'primary');
+    if (card.kind === 'temp') actions += qa('save', 'bookmark', 'Kaydet') + qa('photos', 'image', 'Fotoğraf') + qa('share', 'share', 'Paylaş') + qa('copy', 'copy', 'Kopyala');
+    else if (card.kind === 'point') actions += qa('photos', 'image', 'Fotoğraf') + qa('edit', 'edit', 'Düzenle') + qa('share', 'share', 'Paylaş') + qa('del', 'trash', 'Sil', 'danger');
+    else if (card.kind === 'infra') actions += qa('share', 'share', 'Paylaş') + qa('copy', 'copy', 'Kopyala');
+    else actions += qa('rsave', 'bookmark', 'Kaydet') + qa('share', 'share', 'Paylaş') + qa('rdel', 'trash', 'Sil', 'danger');
+
+    cardEl.innerHTML =
+      '<div class="card-head"><div class="card-ic" style="--c:' + d.color + '">' + d.emoji + '</div>' +
+      '<div class="card-tt"><h2>' + esc(d.title) + '</h2><p>' + esc(d.sub) + '</p>' + (d.tag ? '<span class="tag">' + esc(d.tag) + '</span>' : '') + '</div>' +
+      '<button class="icon-btn" data-act="close" aria-label="Kapat">' + ic('x', 22) + '</button></div>' +
+      (d.note ? '<div class="card-note">' + esc(d.note) + '</div>' : '') +
+      (card.wx ? '<div class="wx">' + esc(card.wx) + '</div>' : '') +
+      '<div class="qa" style="grid-template-columns:repeat(' + (actions.match(/<button/g) || []).length + ',1fr)">' + actions + '</div>';
+  }
+
+  function openCard(ctx) {
+    card = ctx;
+    if (ctx.kind !== 'temp') clearTmp();
+    closeSheet();
+    renderCard();
+    updateOverlays();
+    if (ctx.kind !== 'infra' && !ctx.wx) loadWeather(ctx);
+  }
+  function closeCard() {
+    card = null;
+    clearTmp();
+    updateOverlays();
+  }
+
+  function showTemp(lat, lng, title, sub, fly) {
+    clearTmp();
+    const ctx = { kind: 'temp', lat: lat, lng: lng, title: title || 'Seçilen konum', sub: sub || (lat.toFixed(5) + ', ' + lng.toFixed(5)) };
+    tmpMarker = L.marker([lat, lng], { icon: pinIcon('tmp', true), interactive: false }).addTo(map);
+    openCard(ctx);
+    if (fly) focusOn(lat, lng, Math.max(map.getZoom(), 15));
+    if (!title) reverse(lat, lng, ctx);
+  }
+
+  async function reverse(lat, lng, ctx) {
+    try {
+      const r = await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&accept-language=tr&lat=' + lat + '&lon=' + lng);
+      const j = await r.json();
+      if (card !== ctx) return;
+      const a = j.address || {};
+      const t = j.name || [a.road, a.house_number].filter(Boolean).join(' ') || (j.display_name || '').split(',')[0];
+      if (t) ctx.title = t;
+      if (j.display_name) ctx.sub = j.display_name;
+      renderCard();
+    } catch (e) { /* sessiz */ }
+  }
+
+  cardEl.addEventListener('click', async function (e) {
+    const b = e.target.closest('[data-act]');
+    if (!b || !card) return;
+    const d = cardData();
+    if (!d) return;
+    switch (b.dataset.act) {
+      case 'close': closeCard(); break;
+      case 'route': routeTo(d.lat, d.lng, d.title); break;
+      case 'save': {
+        const r = await pointDlg({ name: d.title === 'Seçilen konum' ? '' : d.title, cat: 'star' }, 'Yeri kaydet');
+        if (r) {
+          const p = createPoint(d.lat, d.lng, r);
+          clearTmp();
+          card = { kind: 'point', id: p.id };
+          renderCard();
+          updateOverlays();
+        }
+        break;
+      }
+      case 'edit': editPoint(card.id); break;
+      case 'del': removePoint(card.id); break;
+      case 'share': shareText(d.title, d.title + ' - ' + appName(), siteLink(d.lat, d.lng, d.title)); break;
+      case 'copy': copyText(d.lat.toFixed(6) + ', ' + d.lng.toFixed(6)); break;
+      case 'photos': showPhotos(d.lat, d.lng, d.title); break;
+      case 'rsave': saveRemote(card.id); break;
+      case 'rdel': delRemote(card.id); break;
+    }
+  });
+
+  // =====================================================
+  //  Panel (sheet) & sekmeler
+  // =====================================================
+  const TITLES = { points: 'Kayıtlı yerler', route: 'Rota', offline: 'Çevrimdışı harita', share: 'Paylaş' };
+  let sheetTab = null;
+
+  function syncTabs() {
+    document.querySelectorAll('.tabbtn').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === sheetTab); });
+  }
+  function showTab(t) {
+    document.querySelectorAll('.sec').forEach(function (s) { s.classList.toggle('on', s.id === 'sec-' + t); });
+    $('sheetTitle').textContent = TITLES[t] || '';
+    $('sheetBody').scrollTop = 0;
+    if (t === 'offline') updateTileStats();
+  }
+  function openSheet(t) {
+    sheetTab = t;
+    showTab(t);
+    $('sheet').classList.add('open');
+    syncTabs();
+    updateOverlays();
+  }
+  function closeSheet() {
+    if (!sheetTab) return;
+    sheetTab = null;
+    $('sheet').classList.remove('open');
+    syncTabs();
+    updateOverlays();
+  }
+  document.querySelectorAll('.tabbtn').forEach(function (b) {
+    b.addEventListener('click', function () {
+      if (sheetTab === b.dataset.tab) closeSheet();
+      else { toggleMeasure(false); openSheet(b.dataset.tab); }
+    });
+  });
+  $('sheetClose').addEventListener('click', closeSheet);
+
+  // sürükleyerek kapatma
+  (function () {
+    const head = $('sheetHead'), sh = $('sheet');
+    let sy = 0, dy = 0, drag = false;
+    head.addEventListener('touchstart', function (e) { drag = true; sy = e.touches[0].clientY; dy = 0; sh.style.transition = 'none'; }, { passive: true });
+    head.addEventListener('touchmove', function (e) {
+      if (!drag) return;
+      dy = Math.max(0, e.touches[0].clientY - sy);
+      sh.style.transform = 'translateY(' + dy + 'px)';
+    }, { passive: true });
+    head.addEventListener('touchend', function () {
+      if (!drag) return;
+      drag = false;
+      sh.style.transition = '';
+      sh.style.transform = '';
+      if (dy > 90) closeSheet();
+    });
+  })();
+
+  function updateOverlays() {
+    const sheetOpen = !!sheetTab;
+    const showPlace = !sheetOpen && !!card && !navActive && !measureOn;
+    const showRoute = !sheetOpen && !card && !!route && !navActive && !measureOn;
+    cardEl.hidden = !showPlace;
+    routeCardEl.hidden = !showRoute;
+    document.body.classList.toggle('nav', navActive);
+    syncHud();
+    requestAnimationFrame(function () {
+      let el = null;
+      if (!cardEl.hidden) el = cardEl;
+      else if (!routeCardEl.hidden) el = routeCardEl;
+      else if (!$('measureBar').hidden) el = $('measureBar');
+      document.documentElement.style.setProperty('--card-h', (el ? el.offsetHeight + 6 : 0) + 'px');
+    });
+  }
+
+  // =====================================================
+  //  Yerler listesi
+  // =====================================================
+  let filterCat = 'all', filterText = '';
+
+  function renderList() {
+    const cnt = $('count');
+    cnt.textContent = points.length;
+    cnt.classList.toggle('zero', !points.length);
+
+    const used = {};
+    points.forEach(function (p) { used[p.cat] = (used[p.cat] || 0) + 1; });
+    $('catFilter').innerHTML = '<button class="chipf' + (filterCat === 'all' ? ' on' : '') + '" data-c="all">Tümü · ' + points.length + '</button>' +
+      CATS.filter(function (c) { return used[c.id]; }).map(function (c) {
+        return '<button class="chipf' + (filterCat === c.id ? ' on' : '') + '" data-c="' + c.id + '">' + c.emoji + ' ' + esc(c.name) + ' · ' + used[c.id] + '</button>';
+      }).join('');
+
+    const q = filterText.toLowerCase();
+    const arr = points.filter(function (p) {
+      return (filterCat === 'all' || p.cat === filterCat) && (!q || p.name.toLowerCase().indexOf(q) >= 0 || (p.note || '').toLowerCase().indexOf(q) >= 0);
+    });
+    if (lastPos) arr.sort(function (a, b) { return hav(lastPos.lat, lastPos.lng, a.lat, a.lng) - hav(lastPos.lat, lastPos.lng, b.lat, b.lng); });
+    else arr.sort(function (a, b) { return a.name.localeCompare(b.name, 'tr'); });
+
+    $('list').innerHTML = arr.length ? arr.map(function (p) {
+      const k = catOf(p.cat);
+      const dist = lastPos ? fmtDist(hav(lastPos.lat, lastPos.lng, p.lat, p.lng)) : '';
+      return '<button class="pt" data-id="' + p.id + '"><span class="pt-ic" style="--c:' + k.color + '">' + k.emoji + '</span>' +
+        '<span class="pt-tx"><b>' + esc(p.name) + (p.shared ? ' · ortak' : '') + '</b><small>' + esc(p.note || k.name) + '</small></span>' +
+        '<span class="pt-d">' + dist + '</span></button>';
+    }).join('') : '<div class="empty">' + (points.length ? 'Sonuç bulunamadı.' : 'Henüz kayıtlı yerin yok.<br>Haritada bir yere uzun bas veya aramadan bir yer seçip kaydet.') + '</div>';
+  }
+
+  $('ptFilter').addEventListener('input', function () { filterText = this.value.trim(); renderList(); });
+  $('catFilter').addEventListener('click', function (e) {
+    const b = e.target.closest('.chipf');
+    if (!b) return;
+    filterCat = b.dataset.c;
+    renderList();
+  });
+  $('list').addEventListener('click', function (e) {
+    const b = e.target.closest('.pt');
+    if (!b) return;
+    const p = points.find(function (x) { return x.id === b.dataset.id; });
+    if (!p) return;
+    openCard({ kind: 'point', id: p.id });
+    focusOn(p.lat, p.lng, 16);
+  });
+
+  function renderAll() {
+    renderList();
+    renderRouteSheet();
+  }
+
+  // ---- dışa / içe aktar ----
+  function download(name, text, type) {
+    const blob = new Blob([text], { type: type });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 800);
+  }
+  $('expJson').addEventListener('click', function () {
+    if (!points.length) { toast('Dışa aktarılacak yer yok'); return; }
+    download('haritam-yerler.json', JSON.stringify({ app: 'haritam', v: 2, points: points.map(function (p) { return { name: p.name, lat: p.lat, lng: p.lng, cat: p.cat, note: p.note }; }) }, null, 2), 'application/json');
+  });
+  $('expGpx').addEventListener('click', function () {
+    if (!points.length) { toast('Dışa aktarılacak yer yok'); return; }
+    const w = points.map(function (p) {
+      return '<wpt lat="' + p.lat + '" lon="' + p.lng + '"><name>' + esc(p.name) + '</name>' + (p.note ? '<desc>' + esc(p.note) + '</desc>' : '') + '</wpt>';
+    }).join('\n');
+    download('haritam-yerler.gpx', '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Haritam" xmlns="http://www.topografix.com/GPX/1/1">\n' + w + '\n</gpx>', 'application/gpx+xml');
+  });
+  $('impBtn').addEventListener('click', function () { $('impFile').click(); });
+  $('impFile').addEventListener('change', function () {
+    const f = this.files && this.files[0];
+    if (!f) return;
+    const rd = new FileReader();
+    rd.onload = function () {
+      try {
+        let list = [];
+        const txt = String(rd.result);
+        if (/\.gpx$/i.test(f.name) || txt.trim().charAt(0) === '<') {
+          const doc = new DOMParser().parseFromString(txt, 'text/xml');
+          doc.querySelectorAll('wpt').forEach(function (w) {
+            const n = w.querySelector('name'), d = w.querySelector('desc');
+            list.push({ name: n ? n.textContent : 'Adsız yer', lat: +w.getAttribute('lat'), lng: +w.getAttribute('lon'), note: d ? d.textContent : '' });
+          });
+        } else {
+          const j = JSON.parse(txt);
+          list = Array.isArray(j) ? j : (j.points || []);
+        }
+        const added = importPoints(list);
+        toast(added + ' yer eklendi');
+      } catch (e) { toast('Dosya okunamadı'); }
+    };
+    rd.readAsText(f);
+    this.value = '';
+  });
+
+  function importPoints(list) {
+    let added = 0;
+    list.forEach(function (a) {
+      const lat = +a.lat, lng = +(a.lng != null ? a.lng : a.lon);
+      if (isNaN(lat) || isNaN(lng)) return;
+      const name = String(a.name || 'Adsız yer').slice(0, 80);
+      const dup = points.some(function (p) { return Math.abs(p.lat - lat) < 1e-6 && Math.abs(p.lng - lng) < 1e-6 && p.name === name; });
+      if (dup) return;
+      const p = { id: rid(), name: name, lat: lat, lng: lng, cat: a.cat || 'other', note: String(a.note || '').slice(0, 300) };
+      points.push(p);
+      addMarker(p);
+      added++;
+    });
+    savePoints();
+    renderAll();
+    if (added && points.length) map.fitBounds(L.latLngBounds(points.map(function (p) { return [p.lat, p.lng]; })), { padding: [60, 60], maxZoom: 15 });
+    return added;
+  }
+
+  // =====================================================
+  //  Konum
+  // =====================================================
+  let lastPos = null, meMarker = null, meCircle = null;
+  let watchId = null;
+  const watchReasons = new Set();
+  let lastPush = 0;
+
+  function drawMe(p) {
+    if (!meMarker) {
+      meMarker = L.marker([p.lat, p.lng], {
+        icon: L.divIcon({ className: '', html: '<div class="me"><span class="cone"></span><b></b></div>', iconSize: [22, 22], iconAnchor: [11, 11] }),
+        interactive: false, zIndexOffset: 1000
+      }).addTo(map);
+      meCircle = L.circle([p.lat, p.lng], { radius: p.acc || 0, color: '#2563eb', weight: 1, fillOpacity: 0.1, interactive: false }).addTo(map);
+    } else {
+      meMarker.setLatLng([p.lat, p.lng]);
+      meCircle.setLatLng([p.lat, p.lng]);
+      meCircle.setRadius(p.acc || 0);
+    }
+    const el = meMarker.getElement();
+    if (el) {
+      const m = el.querySelector('.me');
+      if (m) {
+        const has = p.heading != null && !isNaN(p.heading);
+        m.classList.toggle('hd', has);
+        const cone = m.querySelector('.cone');
+        if (has && cone) cone.style.transform = 'rotate(' + p.heading + 'deg)';
+      }
+    }
+  }
+
+  function posFrom(c) {
+    return { lat: c.latitude, lng: c.longitude, acc: c.accuracy, heading: c.heading, speed: c.speed };
+  }
+
+  function getPos() {
+    return new Promise(function (res, rej) {
+      if (!navigator.geolocation) return rej(new Error('Bu cihaz konum desteklemiyor'));
+      navigator.geolocation.getCurrentPosition(function (pos) {
+        lastPos = posFrom(pos.coords);
+        drawMe(lastPos);
+        res(lastPos);
+      }, function (err) {
+        const m = { 1: 'Konum izni verilmedi', 2: 'Konum alınamadı', 3: 'Konum zaman aşımına uğradı' };
+        rej(new Error(m[err.code] || 'Konum hatası'));
+      }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 5000 });
+    });
+  }
+
+  function onPos(pos) {
+    lastPos = posFrom(pos.coords);
+    drawMe(lastPos);
+    if (navActive) navUpdate(lastPos);
+    if (hudOn()) hudUpdate(lastPos);
+    if (S.connected && S.shareLoc && Date.now() - lastPush > 6000) {
+      lastPush = Date.now();
+      fb('/rooms/' + S.room + '/members/' + S.clientId, 'PUT', { name: S.name || 'Ben', lat: lastPos.lat, lng: lastPos.lng, t: Date.now() }).catch(function () {});
+    }
+  }
+  function onPosErr() { /* sessiz */ }
+
+  function needWatch(reason, on) {
+    if (on) watchReasons.add(reason); else watchReasons.delete(reason);
+    if (watchReasons.size && watchId === null && navigator.geolocation) {
+      watchId = navigator.geolocation.watchPosition(onPos, onPosErr, { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
+    } else if (!watchReasons.size && watchId !== null) {
+      navigator.geolocation.clearWatch(watchId);
+      watchId = null;
+    }
+  }
+
+  $('locFab').addEventListener('click', function () {
+    toast('Konum aranıyor...');
+    getPos().then(function (p) {
+      map.flyTo([p.lat, p.lng], Math.max(map.getZoom(), 16), { duration: 0.8 });
+      renderList();
+    }).catch(function (e) { toast(e.message); });
+  });
+
+  // =====================================================
+  //  Arama
+  // =====================================================
+  const qEl = $('q');
+  const resultsBox = $('results');
+  let resItems = [];
+
+  function showResults(items) {
+    resItems = items;
+    if (!items.length) { resultsBox.classList.remove('show'); return; }
+    resultsBox.innerHTML = items.map(function (it, i) {
+      return '<button class="res" data-i="' + i + '"><span class="res-ic">' + it.icon + '</span><span class="res-tx"><b>' + esc(it.title) + '</b><small>' + esc(it.sub || '') + '</small></span></button>';
+    }).join('');
+    resultsBox.classList.add('show');
+  }
+  function hideResults() { resultsBox.classList.remove('show'); }
+  resultsBox.addEventListener('click', function (e) {
+    const b = e.target.closest('.res');
+    if (!b) return;
+    const it = resItems[+b.dataset.i];
+    if (it && it.run) it.run();
+  });
+  document.addEventListener('pointerdown', function (e) {
+    if (!e.target.closest('#top')) hideResults();
+  });
+
+  function parseCoords(q) {
+    const m = q.match(/^\s*(-?\d{1,2}(?:[.,]\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:[.,]\d+)?)\s*$/);
+    if (!m) return null;
+    const lat = parseFloat(m[1].replace(',', '.')), lng = parseFloat(m[2].replace(',', '.'));
+    if (isNaN(lat) || isNaN(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+    return { lat: lat, lng: lng };
+  }
+
+  function onQ() {
+    const q = qEl.value.trim();
+    if (!q) {
+      showResults((S.recents || []).map(function (t) {
+        return { icon: ic('clock', 18), title: t, sub: 'Son aramalar', run: function () { qEl.value = t; $('qClear').hidden = false; netSearch(t); } };
+      }));
+      return;
+    }
+    const items = [];
+    const co = parseCoords(q);
+    if (co) items.push({ icon: ic('crosshair', 18), title: co.lat.toFixed(5) + ', ' + co.lng.toFixed(5), sub: 'Koordinata git', run: function () { hideResults(); qEl.blur(); showTemp(co.lat, co.lng, null, null, true); } });
+    points.filter(function (p) { return p.name.toLowerCase().indexOf(q.toLowerCase()) >= 0; }).slice(0, 4).forEach(function (p) {
+      items.push({ icon: catOf(p.cat).emoji, title: p.name, sub: 'Kayıtlı yer', run: function () { hideResults(); qEl.blur(); openCard({ kind: 'point', id: p.id }); focusOn(p.lat, p.lng, 16); } });
+    });
+    items.push({ icon: ic('search', 18), title: '"' + q + '" için ara', sub: 'Dünya genelinde ara', run: function () { netSearch(q); } });
+    showResults(items);
+  }
+
+  async function netSearch(q) {
+    if (!q) return;
+    qEl.blur();
+    toast('Aranıyor...');
+    try {
+      const url = 'https://nominatim.openstreetmap.org/search?format=json&limit=6&addressdetails=0&accept-language=tr&q=' + encodeURIComponent(q);
+      const res = await fetch(url);
+      const data = await res.json();
+      if (!data.length) { toast('Sonuç bulunamadı'); hideResults(); return; }
+      S.recents = [q].concat((S.recents || []).filter(function (x) { return x !== q; })).slice(0, 6);
+      saveS();
+      showResults(data.map(function (r) {
+        const short = r.display_name.split(',')[0];
+        return {
+          icon: ic('pin', 18), title: short, sub: r.display_name,
+          run: function () {
+            hideResults();
+            qEl.value = short;
+            $('qClear').hidden = false;
+            showTemp(parseFloat(r.lat), parseFloat(r.lon), short, r.display_name, true);
+          }
+        };
+      }));
+    } catch (e) {
+      toast('Arama başarısız, internetini kontrol et');
+    }
+  }
+
+  qEl.addEventListener('focus', onQ);
+  qEl.addEventListener('input', function () { $('qClear').hidden = !qEl.value; onQ(); });
+  qEl.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const q = qEl.value.trim();
+      const co = parseCoords(q);
+      if (co) { hideResults(); qEl.blur(); showTemp(co.lat, co.lng, null, null, true); }
+      else netSearch(q);
+    }
+  });
+  $('qClear').addEventListener('click', function () {
+    qEl.value = '';
+    this.hidden = true;
+    onQ();
+    qEl.focus();
+  });
+
+  // =====================================================
+  //  Haritaya dokunma & uzun basma
+  // =====================================================
+  let lastLong = 0;
+  let pickMode = false;
+
+  function longPress(ll) {
+    if (measureOn || navActive) return;
+    hideResults();
+    showTemp(ll.lat, ll.lng, null, null, false);
+    focusOn(ll.lat, ll.lng, map.getZoom());
+  }
+
+  (function () {
+    const c = map.getContainer();
+    let timer = null, sx = 0, sy = 0;
+    const down = new Set();
+    function cancel() { clearTimeout(timer); timer = null; }
+    c.addEventListener('pointerdown', function (e) {
+      if (e.target.closest('.leaflet-marker-icon, .leaflet-control')) return;
+      down.add(e.pointerId);
+      if (down.size > 1) { cancel(); return; }
+      sx = e.clientX; sy = e.clientY;
+      cancel();
+      timer = setTimeout(function () {
+        timer = null;
+        lastLong = Date.now();
+        const r = c.getBoundingClientRect();
+        longPress(map.containerPointToLatLng([sx - r.left, sy - r.top]));
+        try { if (navigator.vibrate) navigator.vibrate(15); } catch (_) {}
+      }, 550);
+    });
+    c.addEventListener('pointermove', function (e) {
+      if (timer && Math.hypot(e.clientX - sx, e.clientY - sy) > 10) cancel();
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (t) {
+      c.addEventListener(t, function (e) { down.delete(e.pointerId); cancel(); });
+    });
+    map.on('movestart zoomstart', cancel);
+    c.addEventListener('contextmenu', function (e) {
+      e.preventDefault();
+      if (Date.now() - lastLong > 900) {
+        lastLong = Date.now();
+        const r = c.getBoundingClientRect();
+        longPress(map.containerPointToLatLng([e.clientX - r.left, e.clientY - r.top]));
+      }
+    });
+  })();
+
+  map.on('click', function (e) {
+    hideResults();
+    if (Date.now() - lastLong < 800) return;
+    if (measureOn) { addMeasure(e.latlng); return; }
+    if (pickMode) {
+      pickMode = false;
+      routeTo(e.latlng.lat, e.latlng.lng, 'Seçilen konum');
+      return;
+    }
+    if (card) closeCard();
+    else if (sheetTab) closeSheet();
+  });
+
+  // =====================================================
+  //  Mesafe ölçme
+  // =====================================================
+  let measureOn = false, mPts = [], mLine = null, mDots = [];
+
+  function toggleMeasure(on) {
+    if (on === measureOn) return;
+    measureOn = on;
+    $('measureBar').hidden = !on;
+    $('rulerBtn').classList.toggle('on', on);
+    if (on) { closeSheet(); card = null; clearTmp(); toast('Ölçmek için haritaya dokun'); }
+    else clearMeasure();
+    updateOverlays();
+  }
+  function clearMeasure() {
+    mPts = [];
+    if (mLine) { map.removeLayer(mLine); mLine = null; }
+    mDots.forEach(function (d) { map.removeLayer(d); });
+    mDots = [];
+    $('mTotal').textContent = '0 m';
+  }
+  function addMeasure(ll) {
+    mPts.push(ll);
+    mDots.push(L.circleMarker(ll, { radius: 6, color: '#fff', weight: 3, fillColor: '#f59e0b', fillOpacity: 1, interactive: false }).addTo(map));
+    drawMeasure();
+  }
+  function drawMeasure() {
+    if (mLine) map.removeLayer(mLine);
+    mLine = L.polyline(mPts, { color: '#f59e0b', weight: 4, dashArray: '8 8', interactive: false }).addTo(map);
+    let t = 0;
+    for (let i = 1; i < mPts.length; i++) t += hav(mPts[i - 1].lat, mPts[i - 1].lng, mPts[i].lat, mPts[i].lng);
+    $('mTotal').textContent = fmtDist(t);
+  }
+  $('rulerBtn').addEventListener('click', function () { toggleMeasure(!measureOn); });
+  $('mDone').addEventListener('click', function () { toggleMeasure(false); });
+  $('mClear').addEventListener('click', clearMeasure);
+  $('mUndo').addEventListener('click', function () {
+    if (!mPts.length) return;
+    mPts.pop();
+    const d = mDots.pop();
+    if (d) map.removeLayer(d);
+    if (mPts.length) drawMeasure();
+    else { if (mLine) { map.removeLayer(mLine); mLine = null; } $('mTotal').textContent = '0 m'; }
+  });
+
+  // =====================================================
+  //  Rota
+  // =====================================================
+  const PROFILES = { car: 'routed-car', bike: 'routed-bike', foot: 'routed-foot' };
+  const PNAMES = { car: ['Araba', 'car'], bike: ['Bisiklet', 'bike'], foot: ['Yürüyüş', 'walk'] };
+  let profile = 'car';
+  let routes = {}, route = null, dest = null;
+  let routeCase = null, routeLine = null, destMarker = null;
+
+  const MOD = {
+    'left': 'sola', 'right': 'sağa', 'slight left': 'hafif sola', 'slight right': 'hafif sağa',
+    'sharp left': 'keskin sola', 'sharp right': 'keskin sağa', 'straight': 'düz', 'uturn': 'geri'
+  };
+  function instr(s) {
+    const m = s.maneuver || {};
+    const nm = s.name ? (', ' + s.name) : '';
+    const mod = MOD[m.modifier] || '';
+    switch (m.type) {
+      case 'depart': return 'Yola çık' + nm;
+      case 'arrive': return 'Varış noktasına ulaştın';
+      case 'turn':
+      case 'end of road':
+        if (m.modifier === 'uturn') return 'U dönüşü yap' + nm;
+        if (m.modifier === 'straight') return 'Düz devam et' + nm;
+        return (mod + ' dön').trim() + nm;
+      case 'fork': return ((mod ? mod + ' ' : '') + 'ayrıl') + nm;
+      case 'merge': return 'Yola katıl' + nm;
+      case 'on ramp': return 'Bağlantı yoluna gir' + nm;
+      case 'off ramp': return 'Çıkıştan çık' + nm;
+      case 'roundabout':
+      case 'rotary':
+        return 'Kavşağa gir' + (m.exit ? ', ' + m.exit + '. çıkıştan çık' : '') + nm;
+      case 'roundabout turn': return (mod + ' dön').trim() + nm;
+      case 'exit roundabout':
+      case 'exit rotary': return 'Kavşaktan çık' + nm;
+      case 'new name':
+      case 'continue': return 'Düz devam et' + nm;
+      default: return 'Devam et' + nm;
+    }
+  }
+  function stepIcon(s) {
+    const m = s.maneuver || {};
+    if (m.type === 'arrive') return 'flag';
+    if (m.type === 'depart') return 'nav';
+    if (m.type === 'roundabout' || m.type === 'rotary' || m.type === 'roundabout turn') return 'refresh';
+    const mo = m.modifier || '';
+    if (mo === 'uturn') return 'uturn';
+    if (mo.indexOf('left') >= 0) return 'left';
+    if (mo.indexOf('right') >= 0) return 'right';
+    return 'up';
+  }
+
+  async function computeRoute(from, to, prof) {
+    const url = 'https://routing.openstreetmap.de/' + PROFILES[prof] + '/route/v1/driving/' +
+      from.lng + ',' + from.lat + ';' + to.lng + ',' + to.lat +
+      '?overview=full&geometries=geojson&steps=true';
+    const r = await fetch(url);
+    if (!r.ok) throw new Error('Rota servisi hata verdi');
+    const j = await r.json();
+    if (j.code !== 'Ok' || !j.routes || !j.routes.length) throw new Error('Rota bulunamadı');
+    const rt = j.routes[0];
+    const steps = [];
+    rt.legs.forEach(function (l) {
+      l.steps.forEach(function (s) {
+        steps.push({ text: instr(s), icon: stepIcon(s), dist: s.distance, loc: [s.maneuver.location[1], s.maneuver.location[0]] });
+      });
+    });
+    return {
+      coords: rt.geometry.coordinates.map(function (c) { return [c[1], c[0]]; }),
+      steps: steps, dist: rt.distance, dur: rt.duration, prof: prof
+    };
+  }
+
+  async function buildRoutes(from, to) {
+    toast('Rotalar hesaplanıyor...');
+    const keys = ['car', 'bike', 'foot'];
+    const results = await Promise.all(keys.map(function (k) {
+      return computeRoute(from, to, k).then(function (v) { return v; }, function () { return null; });
+    }));
+    const found = {};
+    results.forEach(function (r, i) { if (r) found[keys[i]] = r; });
+    if (!Object.keys(found).length) throw new Error('Rota bulunamadı');
+    if (route) clearRouteLayers();
+    routes = found;
+    dest = to;
+    if (!routes[profile]) profile = Object.keys(routes)[0];
+    card = null;
+    clearTmp();
+    closeSheet();
+    selectProfile(profile, true);
+  }
+
+  async function routeTo(lat, lng, title) {
+    try {
+      toast('Konum alınıyor...');
+      const me = await getPos();
+      await buildRoutes(me, { lat: lat, lng: lng, title: title || 'Hedef' });
+    } catch (e) {
+      toast(e.message || 'Rota hesaplanamadı');
+    }
+  }
+
+  function clearRouteLayers() {
+    if (routeCase) map.removeLayer(routeCase);
+    if (routeLine) map.removeLayer(routeLine);
+    if (destMarker) map.removeLayer(destMarker);
+    routeCase = routeLine = destMarker = null;
+  }
+
+  function drawRoute(fit) {
+    clearRouteLayers();
+    routeCase = L.polyline(route.coords, { color: '#ffffff', weight: 10, opacity: 0.95, interactive: false }).addTo(map);
+    routeLine = L.polyline(route.coords, { color: '#2563eb', weight: 6, opacity: 1, interactive: false, dashArray: profile === 'foot' ? '1 10' : null, lineCap: 'round' }).addTo(map);
+    destMarker = L.marker([dest.lat, dest.lng], { icon: pinIcon('dest', true), interactive: false }).addTo(map);
+    if (fit) map.fitBounds(routeLine.getBounds(), { paddingTopLeft: [40, 110], paddingBottomRight: [40, 270] });
+  }
+
+  function selectProfile(p, fit) {
+    if (!routes[p]) return;
+    profile = p;
+    route = routes[p];
+    drawRoute(fit);
+    drawRouteCams();
+    loadRouteCams(route);
+    renderRouteCard();
+    renderRouteSheet();
+    updateOverlays();
+  }
+
+  function camText() {
+    if (!route || route.prof !== 'car') return '';
+    if (route.cams) return route.cams.length ? ' · 📷 ' + route.cams.length + ' kamera' : ' · kamera yok';
+    if (route.camsLoading) return ' · 📷 aranıyor…';
+    return route.camsError ? ' · kamera verisi alınamadı' : '';
+  }
+
+  function renderRouteCard() {
+    if (!route) return;
+    const modes = ['car', 'bike', 'foot'].filter(function (k) { return routes[k]; }).map(function (k) {
+      return '<button class="mode' + (k === profile ? ' on' : '') + '" data-prof="' + k + '">' + ic(PNAMES[k][1], 22) + '<b>' + fmtDur(routes[k].dur) + '</b><small>' + fmtDist(routes[k].dist) + '</small></button>';
+    }).join('');
+    routeCardEl.innerHTML =
+      '<div class="card-head"><div class="card-ic" style="--c:#dc2626">🏁</div>' +
+      '<div class="card-tt"><h2>' + esc(dest.title) + '</h2><p>' + PNAMES[profile][0] + ' · ' + fmtDist(route.dist) + ' · Varış ' + clock(Date.now() + route.dur * 1000) + camText() + '</p></div>' +
+      '<button class="icon-btn" data-act="cancel" aria-label="İptal">' + ic('x', 22) + '</button></div>' +
+      '<div class="modes">' + modes + '</div>' +
+      '<div class="rc-actions"><button class="btn primary" data-act="start">' + ic('nav', 18) + ' Başlat</button><button class="btn" data-act="steps">Adımlar</button></div>';
+  }
+
+  routeCardEl.addEventListener('click', function (e) {
+    const m = e.target.closest('[data-prof]');
+    if (m) { selectProfile(m.dataset.prof, false); return; }
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    if (b.dataset.act === 'start') startNav();
+    else if (b.dataset.act === 'steps') openSheet('route');
+    else if (b.dataset.act === 'cancel') clearRoute();
+  });
+
+  function clearRoute() {
+    stopNav();
+    clearRouteLayers();
+    route = null; routes = {}; dest = null;
+    grp.route.clearLayers();
+    renderRouteSheet();
+    updateOverlays();
+  }
+
+  function renderRouteSheet() {
+    const el = $('sec-route');
+    let h = '';
+    if (route) {
+      h += '<div class="summary"><div><b>' + fmtDur(route.dur) + '</b><small>' + fmtDist(route.dist) + ' · ' + esc(dest.title) + '</small></div><button class="btn danger" data-act="clear">Temizle</button></div>';
+      h += '<button class="btn primary big" data-act="start">' + ic('nav', 18) + ' Canlı navigasyonu başlat</button>';
+      if (route.cams && route.cams.length) {
+        h += '<h4>📷 Rotadaki kameralar (' + route.cams.length + ')</h4>' + route.cams.slice(0, 25).map(function (c, i) {
+          const m = INFRA_META[c.kind];
+          return '<button class="pt" data-cam="' + esc(c.id) + '"><span class="pt-ic" style="--c:' + m.color + '">' + m.emoji + '</span><span class="pt-tx"><b>' + (i + 1) + '. ' + esc(m.name) + '</b><small>' + (c.ms ? 'Sınır ' + c.ms + ' km/sa' : 'Sınır bilinmiyor') + '</small></span></button>';
+        }).join('');
+      } else if (route.camsLoading) {
+        h += '<p class="hint">Rotadaki kameralar aranıyor…</p>';
+      }
+      h += route.steps.map(function (s) {
+        return '<div class="step"><span class="step-ic">' + ic(s.icon, 18) + '</span><span class="step-tx">' + esc(s.text) + (s.dist ? '<small>' + fmtDist(s.dist) + '</small>' : '') + '</span></div>';
+      }).join('');
+    } else {
+      h += '<p class="hint">Hedefi haritada bir yere uzun basarak, arama yaparak ya da aşağıdan seçerek belirleyebilirsin.</p>';
+      h += '<button class="btn big" data-act="pick">' + ic('crosshair', 18) + ' Haritadan hedef seç</button>';
+      if (points.length) {
+        h += '<h4>Kayıtlı yerlerine git</h4>' + points.map(function (p) {
+          const k = catOf(p.cat);
+          return '<button class="pt" data-go="' + p.id + '"><span class="pt-ic" style="--c:' + k.color + '">' + k.emoji + '</span><span class="pt-tx"><b>' + esc(p.name) + '</b><small>' + esc(k.name) + '</small></span><span class="pt-d">' + ic('nav', 18) + '</span></button>';
+        }).join('');
+      }
+    }
+    h += '<label class="toggle"><input type="checkbox" id="voiceChk"' + (S.voice ? ' checked' : '') + '><span>Sesli yönlendirme (Türkçe)</span></label>';
+    el.innerHTML = h;
+  }
+
+  $('sec-route').addEventListener('click', function (e) {
+    const cm = e.target.closest('[data-cam]');
+    if (cm) {
+      const it = infra[cm.dataset.cam];
+      if (it) { openCard({ kind: 'infra', id: it.id }); focusOn(it.lat, it.lng, 16); }
+      return;
+    }
+    const g = e.target.closest('[data-go]');
+    if (g) {
+      const p = points.find(function (x) { return x.id === g.dataset.go; });
+      if (p) routeTo(p.lat, p.lng, p.name);
+      return;
+    }
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    if (b.dataset.act === 'clear') clearRoute();
+    else if (b.dataset.act === 'start') startNav();
+    else if (b.dataset.act === 'pick') { pickMode = true; closeSheet(); toast('Hedef için haritaya dokun'); }
+  });
+  $('sec-route').addEventListener('change', function (e) {
+    if (e.target.id === 'voiceChk') { S.voice = e.target.checked; saveS(); }
+  });
+
+  // =====================================================
+  //  Canlı navigasyon
+  // =====================================================
+  let navActive = false, navIdx = 0, lastReroute = 0, lastSpoken = -1, follow = true, wake = null;
+
+  function speak(t, force) {
+    if ((!S.voice && !force) || !('speechSynthesis' in window)) return;
+    try {
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(t);
+      u.lang = 'tr-TR';
+      speechSynthesis.speak(u);
+    } catch (e) {}
+  }
+  async function lockScreen() {
+    try { if ('wakeLock' in navigator) wake = await navigator.wakeLock.request('screen'); } catch (e) {}
+  }
+  function unlockScreen() {
+    try { if (wake) { wake.release(); wake = null; } } catch (e) {}
+  }
+  document.addEventListener('visibilitychange', function () {
+    if ((navActive || driveOn) && document.visibilityState === 'visible' && !wake) lockScreen();
+  });
+
+  function distToRoute(p) {
+    const c = route.coords;
+    const kx = Math.cos(p.lat * Math.PI / 180) * 111320, ky = 110540;
+    let best = Infinity;
+    for (let i = 0; i < c.length - 1; i++) {
+      const ax = (c[i][1] - p.lng) * kx, ay = (c[i][0] - p.lat) * ky;
+      const bx = (c[i + 1][1] - p.lng) * kx, by = (c[i + 1][0] - p.lat) * ky;
+      const dx = bx - ax, dy = by - ay;
+      const l2 = dx * dx + dy * dy;
+      let t = l2 ? (-(ax * dx + ay * dy)) / l2 : 0;
+      t = Math.max(0, Math.min(1, t));
+      const x = ax + t * dx, y = ay + t * dy;
+      const d = Math.sqrt(x * x + y * y);
+      if (d < best) best = d;
+    }
+    return best;
+  }
+
+  function startNav() {
+    if (!route) { toast('Önce bir rota çiz'); return; }
+    navActive = true;
+    follow = true;
+    navProg = 0;
+    primeAudio();
+    navIdx = route.steps.length > 1 ? 1 : 0;
+    lastSpoken = -1;
+    lastReroute = Date.now();
+    closeSheet();
+    needWatch('nav', true);
+    lockScreen();
+    $('navTop').hidden = false;
+    $('navBottom').hidden = false;
+    $('recenter').hidden = true;
+    $('navTop').innerHTML = '<div class="nt-ic">' + ic('up', 40) + '</div><div><div class="nt-d">Konum bekleniyor</div><div class="nt-s">Birkaç saniye sürebilir</div></div>';
+    $('navBottom').innerHTML = '';
+    updateOverlays();
+    if (lastPos) map.setView([lastPos.lat, lastPos.lng], 17);
+    speak('Navigasyon başladı');
+  }
+
+  function stopNav() {
+    if (!navActive) return;
+    navActive = false;
+    needWatch('nav', false);
+    if (!driveOn) unlockScreen();
+    $('navTop').hidden = true;
+    $('navBottom').hidden = true;
+    $('recenter').hidden = true;
+    try { if ('speechSynthesis' in window) speechSynthesis.cancel(); } catch (e) {}
+    updateOverlays();
+  }
+
+  map.on('dragstart', function () {
+    if (navActive) { follow = false; $('recenter').hidden = false; }
+  });
+  $('recenter').addEventListener('click', function () {
+    follow = true;
+    this.hidden = true;
+    if (lastPos) map.setView([lastPos.lat, lastPos.lng], Math.max(map.getZoom(), 17));
+  });
+  $('navBottom').addEventListener('click', function (e) {
+    if (e.target.closest('[data-act="exit"]')) stopNav();
+  });
+
+  function navUpdate(p) {
+    if (!route) return;
+    updateProg(p);
+    if (follow) map.panTo([p.lat, p.lng], { animate: true, duration: 0.5 });
+
+    if (distToRoute(p) > 80 && Date.now() - lastReroute > 15000) {
+      lastReroute = Date.now();
+      toast('Rotadan çıktın, yeniden hesaplanıyor...');
+      computeRoute(p, dest, profile).then(function (r) {
+        if (!navActive) return;
+        routes[profile] = r;
+        route = r;
+        drawRoute(false);
+        navProg = 0;
+        drawRouteCams();
+        loadRouteCams(route);
+        renderRouteSheet();
+        navIdx = route.steps.length > 1 ? 1 : 0;
+        lastSpoken = -1;
+      }).catch(function () {});
+      return;
+    }
+
+    const st = route.steps;
+    while (navIdx < st.length - 1 && hav(p.lat, p.lng, st[navIdx].loc[0], st[navIdx].loc[1]) < 25) navIdx++;
+    const s = st[navIdx];
+    const d = hav(p.lat, p.lng, s.loc[0], s.loc[1]);
+
+    if (navIdx === st.length - 1 && d < 25) {
+      $('navTop').innerHTML = '<div class="nt-ic">' + ic('flag', 40) + '</div><div><div class="nt-d">Vardın!</div><div class="nt-s">' + esc(dest.title) + '</div></div>';
+      speak('Varış noktasına ulaştın');
+      setTimeout(stopNav, 5000);
+      return;
+    }
+
+    let rem = d;
+    for (let i = navIdx; i < st.length; i++) rem += st[i].dist || 0;
+    const remT = route.dist ? rem / route.dist * route.dur : 0;
+    const spd = p.speed != null && !isNaN(p.speed) ? Math.round(p.speed * 3.6) : '–';
+
+    $('navTop').innerHTML = '<div class="nt-ic">' + ic(s.icon, 40) + '</div><div><div class="nt-d">' + fmtDist(d) + '</div><div class="nt-s">' + esc(s.text) + '</div></div>';
+    $('navBottom').innerHTML =
+      '<div class="nb-stats"><div><b>' + fmtDur(remT) + '</b><small>kalan süre</small></div><div><b>' + fmtDist(rem) + '</b><small>kalan yol</small></div>' +
+      '<div><b>' + clock(Date.now() + remT * 1000) + '</b><small>varış</small></div><div><b>' + spd + '</b><small>km/sa</small></div></div>' +
+      '<button class="btn danger-solid" data-act="exit">Bitir</button>';
+
+    if (d < 150 && lastSpoken !== navIdx) {
+      lastSpoken = navIdx;
+      speak(Math.max(10, Math.round(d / 10) * 10) + ' metre sonra, ' + s.text);
+    }
+  }
+
+  // =====================================================
+  //  Çevrimdışı harita indirme
+  // =====================================================
+  const MAX_TILES = 500;
+  let dlCancel = false, dlRunning = false;
+
+  function tileRange(b, z) {
+    const n = Math.pow(2, z);
+    const clampLat = function (v) { return Math.max(-85.05, Math.min(85.05, v)); };
+    const tx = function (lng) { return Math.floor((lng + 180) / 360 * n); };
+    const ty = function (lat) {
+      const r = clampLat(lat) * Math.PI / 180;
+      return Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n);
+    };
+    return {
+      x1: Math.max(0, tx(b.getWest())), x2: Math.min(n - 1, tx(b.getEast())),
+      y1: Math.max(0, ty(b.getNorth())), y2: Math.min(n - 1, ty(b.getSouth()))
+    };
+  }
+
+  async function updateTileStats() {
+    const s = await tileStats();
+    $('tileStats').textContent = s.n + ' harita parçası kayıtlı (~' + (s.bytes / 1048576).toFixed(1) + ' MB)';
+  }
+
+  async function downloadArea() {
+    if (dlRunning) { toast('İndirme zaten sürüyor'); return; }
+    const maxZ = +$('maxZoom').value;
+    const z0 = Math.round(map.getZoom());
+    const cfg = LAYERS[S.layer] || LAYERS.osm;
+    const zTop = Math.min(maxZ, cfg.max);
+    if (zTop < z0) { toast('Seçilen seviye şu anki yakınlaştırmadan küçük. Haritayı uzaklaştır.'); return; }
+
+    const b = map.getBounds();
+    const list = [];
+    for (let z = z0; z <= zTop; z++) {
+      const r = tileRange(b, z);
+      for (let x = r.x1; x <= r.x2; x++) {
+        for (let y = r.y1; y <= r.y2; y++) {
+          list.push([z, x, y]);
+          if (list.length > MAX_TILES) {
+            toast('Alan çok büyük (500 parçayı aşıyor). Yakınlaş veya seviyeyi düşür.');
+            return;
+          }
+        }
+      }
+    }
+    const ok = await confirmDlg('Harita indirilsin mi?', list.length + ' parça (~' + (list.length * 0.02).toFixed(1) + ' MB) indirilecek.', 'İndir', false);
+    if (!ok) return;
+
+    dlCancel = false;
+    dlRunning = true;
+    let done = 0, fail = 0;
+    const total = list.length;
+    const queue = list.slice();
+    const sub = (cfg.sub || 'a').charAt(0);
+
+    async function worker() {
+      while (queue.length && !dlCancel) {
+        const t = queue.pop();
+        const key = (cfg.cache || cfg.key) + '/' + t[0] + '/' + t[1] + '/' + t[2];
+        try {
+          const have = await tileGet(key);
+          if (!have) {
+            const url = L.Util.template(cfg.url, { s: sub, z: t[0], x: t[1], y: t[2], r: '' });
+            const r = await fetch(url);
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            await tilePut(key, await r.blob());
+            await sleep(100);
+          }
+        } catch (e) { fail++; }
+        done++;
+        $('dlBar').style.width = (done / total * 100) + '%';
+        $('dlText').textContent = 'İndiriliyor: ' + done + ' / ' + total + (fail ? ' (' + fail + ' hata)' : '');
+      }
+    }
+    await Promise.all([worker(), worker(), worker()]);
+    dlRunning = false;
+    $('dlText').textContent = dlCancel ? 'İptal edildi.' : 'Bitti: ' + (total - fail) + ' parça kaydedildi' + (fail ? ', ' + fail + ' hata' : '') + '.';
+    updateTileStats();
+  }
+
+  $('dlBtn').addEventListener('click', downloadArea);
+  $('dlCancel').addEventListener('click', function () { dlCancel = true; });
+  $('clearTiles').addEventListener('click', async function () {
+    const ok = await confirmDlg('Önbellek silinsin mi?', 'Kayıtlı tüm harita parçaları silinecek.', 'Sil', true);
+    if (!ok) return;
+    await tileClear();
+    $('dlBar').style.width = '0';
+    $('dlText').textContent = '';
+    updateTileStats();
+    toast('Silindi');
+  });
+
+  function netState() { $('offlinePill').hidden = navigator.onLine !== false; }
+  window.addEventListener('offline', function () { netState(); toast('İnternet yok: kayıtlı bölgeler gösterilir'); });
+  window.addEventListener('online', function () { netState(); toast('İnternet geri geldi'); });
+
+  // =====================================================
+  //  Paylaşım 1: link ile
+  // =====================================================
+  function encodePoints() {
+    const a = points.map(function (p) { return [p.name, +p.lat.toFixed(6), +p.lng.toFixed(6), p.cat, p.note]; });
+    return btoa(unescape(encodeURIComponent(JSON.stringify(a)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function decodePoints(s) {
+    s = s.replace(/-/g, '+').replace(/_/g, '/');
+    while (s.length % 4) s += '=';
+    return JSON.parse(decodeURIComponent(escape(atob(s))));
+  }
+  function baseUrl() { return siteUrl().split('#')[0]; }
+
+  $('linkBtn').addEventListener('click', function () {
+    if (!points.length) { toast('Paylaşacak yer yok'); return; }
+    if (location.protocol === 'file:') toast('Linkin çalışması için uygulamayı bir adreste (https) yayınlamalısın');
+    shareText('Haritam', 'Haritam yerleri', baseUrl() + '#p=' + encodePoints());
+  });
+
+  async function handleHash() {
+    if (!location.hash || location.hash.length < 3) return;
+    const h = new URLSearchParams(location.hash.slice(1));
+    history.replaceState(null, '', location.pathname + location.search);
+    if (h.get('p')) {
+      try {
+        const arr = decodePoints(h.get('p'));
+        if (Array.isArray(arr) && arr.length) {
+          const ok = await confirmDlg('Yerler içe aktarılsın mı?', arr.length + ' yer haritana eklenecek.', 'Ekle', false);
+          if (ok) {
+            const added = importPoints(arr.map(function (a) { return { name: a[0], lat: a[1], lng: a[2], cat: a[3], note: a[4] }; }));
+            toast(added + ' yer eklendi');
+          }
+        }
+      } catch (e) { toast('Link okunamadı'); }
+    } else if (h.get('loc')) {
+      const a = h.get('loc').split(',').map(Number);
+      if (a.length === 2 && !isNaN(a[0]) && !isNaN(a[1]) && Math.abs(a[0]) <= 90 && Math.abs(a[1]) <= 180) {
+        const nm = (h.get('n') || '').slice(0, 80);
+        showTemp(a[0], a[1], nm || null, null, true);
+        if (h.get('go') === '1') routeTo(a[0], a[1], nm || 'Paylaşılan konum');
+      }
+    } else if (h.get('r') && h.get('d')) {
+      S.room = h.get('r').replace(/[^a-zA-Z0-9_-]/g, '');
+      S.fbUrl = h.get('d');
+      saveS();
+      fillShareInputs();
+      openSheet('share');
+      toast('Adını yaz ve Odaya bağlan düğmesine bas');
+    }
+  }
+
+  // =====================================================
+  //  Paylaşım 2: ortak oda (Firebase Realtime Database REST)
+  // =====================================================
+  async function fb(path, method, body) {
+    const url = S.fbUrl.replace(/\/+$/, '') + path + '.json';
+    const opt = { method: method || 'GET' };
+    if (body !== undefined) opt.body = JSON.stringify(body);
+    const r = await fetch(url, opt);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  }
+
+  function fillShareInputs() {
+    $('fbUrl').value = S.fbUrl || '';
+    $('roomCode').value = S.room || '';
+    $('myName').value = S.name || '';
+    $('shareLocChk').checked = !!S.shareLoc;
+  }
+  function setStatus(t) { $('roomStatus').textContent = t; }
+
+  function updateShareUI() {
+    const c = S.connected;
+    $('connBtn').textContent = c ? 'Odadan ayrıl' : 'Odaya bağlan';
+    $('connBtn').classList.toggle('danger-solid', c);
+    $('connBtn').classList.toggle('primary', !c);
+    ['fbUrl', 'roomCode', 'myName'].forEach(function (id) { $(id).disabled = c; });
+    if (!c) { setStatus('Bağlı değil'); $('memberList').innerHTML = ''; }
+  }
+
+  function readInputs() {
+    S.fbUrl = $('fbUrl').value.trim();
+    S.room = $('roomCode').value.trim().replace(/[^a-zA-Z0-9_-]/g, '');
+    S.name = $('myName').value.trim() || 'Ben';
+    if (!/^https:\/\/.+/.test(S.fbUrl)) { toast('Firebase adresi https:// ile başlamalı'); return false; }
+    if (S.room.length < 4) { toast('Oda kodu en az 4 harf veya rakam olmalı'); return false; }
+    return true;
+  }
+
+  let pollTimer = null, lastBeat = 0;
+  function startPolling() {
+    stopPolling();
+    pollTimer = setInterval(function () { if (!document.hidden) poll(); }, 4000);
+  }
+  function stopPolling() { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } }
+
+  async function poll() {
+    if (!S.connected) return;
+    try {
+      if (Date.now() - lastBeat > 60000) {
+        lastBeat = Date.now();
+        fb('/rooms/' + S.room + '/members/' + S.clientId, 'PATCH', { name: S.name, t: Date.now() }).catch(function () {});
+      }
+      const data = (await fb('/rooms/' + S.room, 'GET')) || {};
+      syncRemote(data);
+    } catch (e) {
+      setStatus('Bağlantı hatası, tekrar denenecek...');
+    }
+  }
+
+  function syncRemote(data) {
+    remotePts = data.points || {};
+    const localIds = {};
+    points.forEach(function (p) { localIds[p.id] = true; });
+
+    Object.keys(roomMarkers).forEach(function (id) {
+      if (!remotePts[id] || localIds[id]) { map.removeLayer(roomMarkers[id]); delete roomMarkers[id]; }
+    });
+    Object.keys(remotePts).forEach(function (id) {
+      if (localIds[id] || roomMarkers[id]) return;
+      const rp = remotePts[id];
+      if (!rp || typeof rp.lat !== 'number' || typeof rp.lng !== 'number') return;
+      roomMarkers[id] = L.marker([rp.lat, rp.lng], { icon: pinIcon('remote', false) }).addTo(map).on('click', function () {
+        openCard({ kind: 'remote', id: id });
+        focusOn(rp.lat, rp.lng);
+      });
+    });
+    if (card && card.kind === 'remote' && !remotePts[card.id]) closeCard();
+
+    const mem = data.members || {};
+    const now = Date.now();
+    const chips = [];
+    let online = 0;
+    Object.keys(memberMarkers).forEach(function (cid) {
+      const m = mem[cid];
+      if (!m || cid === S.clientId || typeof m.lat !== 'number' || now - (m.t || 0) > 10 * 60000) {
+        map.removeLayer(memberMarkers[cid]); delete memberMarkers[cid];
+      }
+    });
+    Object.keys(mem).forEach(function (cid) {
+      const m = mem[cid];
+      if (!m || now - (m.t || 0) > 24 * 3600000) return;
+      const isOnline = now - (m.t || 0) < 3 * 60000;
+      if (isOnline) online++;
+      chips.push('<span class="mchip">' + (isOnline ? '🟢 ' : '⚪ ') + esc(cid === S.clientId ? 'Sen (' + (m.name || '') + ')' : (m.name || '?')) + (typeof m.lat === 'number' ? ' 📍' : '') + '</span>');
+      if (cid === S.clientId || typeof m.lat !== 'number' || now - m.t > 10 * 60000) return;
+      const icon = L.divIcon({ className: 'mem', html: '<span>👤 ' + esc(m.name || '?') + '</span>', iconSize: null, iconAnchor: [30, 12] });
+      if (memberMarkers[cid]) {
+        memberMarkers[cid].setLatLng([m.lat, m.lng]);
+        memberMarkers[cid].setIcon(icon);
+      } else {
+        memberMarkers[cid] = L.marker([m.lat, m.lng], { icon: icon, zIndexOffset: 500, interactive: false }).addTo(map);
+      }
+    });
+    setStatus('Bağlı: ' + S.room + ' · çevrimiçi: ' + online);
+    $('memberList').innerHTML = chips.join('');
+  }
+
+  function clearRoomLayers() {
+    Object.keys(roomMarkers).forEach(function (id) { map.removeLayer(roomMarkers[id]); delete roomMarkers[id]; });
+    Object.keys(memberMarkers).forEach(function (id) { map.removeLayer(memberMarkers[id]); delete memberMarkers[id]; });
+    remotePts = {};
+  }
+
+  function pushPoint(p) {
+    return fb('/rooms/' + S.room + '/points/' + p.id, 'PUT', {
+      name: p.name, lat: p.lat, lng: p.lng, cat: p.cat, note: p.note, by: S.name, t: Date.now()
+    }).catch(function () { toast('Odaya gönderilemedi'); });
+  }
+
+  async function connect() {
+    if (!readInputs()) return;
+    try {
+      await fb('/rooms/' + S.room + '/members/' + S.clientId, 'PUT', { name: S.name, t: Date.now() });
+    } catch (e) {
+      toast('Bağlanılamadı (' + e.message + '). Adresi ve veritabanı kurallarını kontrol et.');
+      return;
+    }
+    S.connected = true;
+    lastBeat = Date.now();
+    saveS();
+    updateShareUI();
+    startPolling();
+    poll();
+    if (S.shareLoc) needWatch('share', true);
+    toast('Odaya bağlandın');
+  }
+
+  async function disconnect() {
+    try { await fb('/rooms/' + S.room + '/members/' + S.clientId, 'DELETE'); } catch (e) {}
+    S.connected = false;
+    saveS();
+    stopPolling();
+    needWatch('share', false);
+    clearRoomLayers();
+    updateShareUI();
+    toast('Odadan ayrıldın');
+  }
+
+  $('connBtn').addEventListener('click', function () { S.connected ? disconnect() : connect(); });
+
+  $('randBtn').addEventListener('click', function () {
+    if (S.connected) { toast('Önce odadan ayrıl'); return; }
+    const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
+    let c = '';
+    for (let i = 0; i < 10; i++) c += chars.charAt(Math.floor(Math.random() * chars.length));
+    $('roomCode').value = c;
+  });
+
+  $('shareLocChk').addEventListener('change', function () {
+    S.shareLoc = this.checked;
+    saveS();
+    if (S.connected) {
+      needWatch('share', S.shareLoc);
+      if (!S.shareLoc) fb('/rooms/' + S.room + '/members/' + S.clientId, 'PUT', { name: S.name, t: Date.now() }).catch(function () {});
+    }
+  });
+
+  $('sendAllBtn').addEventListener('click', async function () {
+    if (!S.connected) { toast('Önce odaya bağlan'); return; }
+    if (!points.length) { toast('Gönderilecek yer yok'); return; }
+    const ok = await confirmDlg('Hepsi paylaşılsın mı?', points.length + ' yerin hepsi odadaki herkesle paylaşılacak.', 'Gönder', false);
+    if (!ok) return;
+    for (let i = 0; i < points.length; i++) { points[i].shared = true; await pushPoint(points[i]); }
+    savePoints();
+    renderAll();
+    toast('Yerler odaya gönderildi');
+  });
+
+  $('joinLinkBtn').addEventListener('click', function () {
+    if (!S.connected) { toast('Önce odaya bağlan'); return; }
+    if (location.protocol === 'file:') toast('Linkin çalışması için uygulamayı bir adreste (https) yayınlamalısın');
+    shareText('Haritam odası', 'Haritam ortak odasına katıl', baseUrl() + '#r=' + encodeURIComponent(S.room) + '&d=' + encodeURIComponent(S.fbUrl));
+  });
+
+  function saveRemote(id) {
+    const rp = remotePts[id];
+    if (!rp) return;
+    if (points.some(function (p) { return p.id === id; })) return;
+    const p = { id: id, name: rp.name || 'Yer', lat: rp.lat, lng: rp.lng, cat: rp.cat || 'other', note: rp.note || '', shared: true };
+    points.push(p);
+    savePoints();
+    addMarker(p);
+    if (roomMarkers[id]) { map.removeLayer(roomMarkers[id]); delete roomMarkers[id]; }
+    renderAll();
+    card = { kind: 'point', id: id };
+    renderCard();
+    updateOverlays();
+    toast('Kendi yerlerine kaydedildi');
+  }
+
+  async function delRemote(id) {
+    const ok = await confirmDlg('Odadan silinsin mi?', 'Bu yer odadaki herkes için silinecek.', 'Sil', true);
+    if (!ok) return;
+    fb('/rooms/' + S.room + '/points/' + id, 'DELETE').then(function () {
+      if (roomMarkers[id]) { map.removeLayer(roomMarkers[id]); delete roomMarkers[id]; }
+      delete remotePts[id];
+      if (card && card.id === id) closeCard();
+      toast('Silindi');
+    }).catch(function () { toast('Silinemedi'); });
+  }
+
+  // =====================================================
+  //  Uygulama olarak yükleme (PWA)
+  // =====================================================
+  let deferredPrompt = null;
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault();
+    deferredPrompt = e;
+    $('installBtn').hidden = false;
+  });
+  $('installBtn').addEventListener('click', async function () {
+    if (!deferredPrompt) return;
+    deferredPrompt.prompt();
+    try { await deferredPrompt.userChoice; } catch (e) {}
+    deferredPrompt = null;
+    this.hidden = true;
+  });
+  window.addEventListener('appinstalled', function () { $('installBtn').hidden = true; toast('Uygulama yüklendi'); });
+
+  // =====================================================
+  //  TRAFİK MODÜLÜ BAŞLANGIÇ
+  //  Kameralar, hız kesiciler, trafik ışıkları, hız sınırı, sürüş paneli
+  //  Veri: OpenStreetMap (Overpass API)
+  // =====================================================
+  const INFRA_META = {
+    speed: { name: 'Hız kamerası', emoji: '📷', color: '#dc2626', say: 'hız kamerası' },
+    red: { name: 'Kırmızı ışık kamerası', emoji: '🚦', color: '#ea580c', say: 'kırmızı ışık kamerası' },
+    avg: { name: 'Ortalama hız kamerası', emoji: '📷', color: '#7c3aed', say: 'ortalama hız kamerası' },
+    bump: { name: 'Hız kesici', emoji: '🚧', color: '#d97706', say: 'hız kesici' },
+    sig: { name: 'Trafik ışığı', emoji: '🚦', color: '#16a34a', say: 'trafik ışığı' }
+  };
+  const CAMKIND = { speed: 1, red: 1, avg: 1 };
+  const ENF = '^(maxspeed|traffic_signals|average_speed|speed_camera)$';
+  const OVP = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+
+  const infra = {};
+  const grp = { cam: L.layerGroup(), bump: L.layerGroup(), sig: L.layerGroup(), nums: L.layerGroup(), route: L.layerGroup().addTo(map) };
+  let driveOn = false, navProg = 0;
+
+  async function overpass(q, tmo) {
+    let err = new Error('Overpass');
+    for (let i = 0; i < OVP.length; i++) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(function () { ctrl.abort(); }, tmo || 20000);
+      try {
+        const r = await fetch(OVP[i], {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: 'data=' + encodeURIComponent(q),
+          signal: ctrl.signal
+        });
+        clearTimeout(timer);
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return await r.json();
+      } catch (e) { clearTimeout(timer); err = e; }
+    }
+    throw err;
+  }
+
+  function parseMax(v) {
+    if (v == null) return null;
+    v = String(v).trim().toLowerCase();
+    if (/^\d+(\.\d+)?$/.test(v)) return Math.round(+v);
+    let m = v.match(/^(\d+)\s*mph$/);
+    if (m) return Math.round(+m[1] * 1.609);
+    const tab = { 'tr:urban': 50, 'tr:rural': 90, 'tr:motorway': 120, 'tr:trunk': 110, 'walk': 7 };
+    if (tab[v]) return tab[v];
+    m = v.match(/^(\d+)\s*;/);
+    return m ? +m[1] : null;
+  }
+
+  function kindOf(t) {
+    if (t.highway === 'speed_camera') return t.enforcement === 'traffic_signals' ? 'red' : (t.enforcement === 'average_speed' ? 'avg' : 'speed');
+    if (t.enforcement === 'traffic_signals') return 'red';
+    if (t.enforcement === 'average_speed') return 'avg';
+    if (t.enforcement === 'maxspeed' || t.enforcement === 'speed_camera') return 'speed';
+    if (t.traffic_calming) return 'bump';
+    if (t.highway === 'traffic_signals') return 'sig';
+    return null;
+  }
+
+  function parseInfra(els) {
+    const out = [];
+    els.forEach(function (e) {
+      const t = e.tags || {};
+      const lat = e.lat != null ? e.lat : (e.center && e.center.lat);
+      const lng = e.lon != null ? e.lon : (e.center && e.center.lon);
+      if (lat == null || lng == null) return;
+      const kind = kindOf(t);
+      if (!kind) return;
+      out.push({ id: e.type + '/' + e.id, lat: lat, lng: lng, kind: kind, ms: CAMKIND[kind] ? parseMax(t.maxspeed) : null, name: t.name || '' });
+    });
+    return out;
+  }
+
+  function infraIcon(it) {
+    const m = INFRA_META[it.kind];
+    const big = !!CAMKIND[it.kind];
+    return L.divIcon({
+      className: '',
+      html: '<div class="inf' + (big ? ' big' : '') + '" style="--c:' + m.color + '"><span>' + m.emoji + '</span>' + (big && it.ms ? '<i>' + it.ms + '</i>' : '') + '</div>',
+      iconSize: big ? [38, 38] : [26, 26], iconAnchor: big ? [19, 19] : [13, 13]
+    });
+  }
+
+  function infraMarker(it, group) {
+    return L.marker([it.lat, it.lng], { icon: infraIcon(it) }).addTo(group).on('click', function () {
+      openCard({ kind: 'infra', id: it.id });
+      focusOn(it.lat, it.lng);
+    });
+  }
+
+  function addInfra(items) {
+    items.forEach(function (it) {
+      if (infra[it.id]) return;
+      infra[it.id] = it;
+      infraMarker(it, it.kind === 'bump' ? grp.bump : (it.kind === 'sig' ? grp.sig : grp.cam));
+    });
+  }
+
+  // ---- harita görünümüne göre yükleme ----
+  const bb = function (b) { return '(' + b.s.toFixed(5) + ',' + b.w.toFixed(5) + ',' + b.n.toFixed(5) + ',' + b.e.toFixed(5) + ')'; };
+  const INFRA_Q = {
+    cam: function (b) { return '[out:json][timeout:25];(node["highway"="speed_camera"]' + bb(b) + ';node["enforcement"~"' + ENF + '"]' + bb(b) + ';);out center 600;'; },
+    bump: function (b) { return '[out:json][timeout:25];node["traffic_calming"~"^(bump|hump|table|cushion)$"]' + bb(b) + ';out center 600;'; },
+    sig: function (b) { return '[out:json][timeout:25];node["highway"="traffic_signals"]' + bb(b) + ';out center 600;'; },
+    nums: function (b) { return '[out:json][timeout:25];(node["addr:housenumber"]' + bb(b) + ';way["addr:housenumber"]' + bb(b) + ';);out center 800;'; }
+  };
+  const MINZ = { cam: 11, bump: 15, sig: 15, nums: 17 };
+  const MAXSPAN = { cam: 1.2, bump: 0.4, sig: 0.4, nums: 0.05 };
+  const viewDone = { cam: null, bump: null, sig: null, nums: null };
+  const viewBusy = {};
+  let viewTimer = null, lastTrafErr = 0;
+
+  function inBox(b, o) { return !!o && b.s >= o.s && b.n <= o.n && b.w >= o.w && b.e <= o.e; }
+
+  function applyTraffic() {
+    ['cam', 'bump', 'sig', 'nums'].forEach(function (k) {
+      if (S.traffic[k]) grp[k].addTo(map); else map.removeLayer(grp[k]);
+    });
+    applyRain();
+    loadView();
+  }
+
+  function loadView() {
+    clearTimeout(viewTimer);
+    viewTimer = setTimeout(async function () {
+      const z = map.getZoom();
+      const zp = $('zoomPill');
+      if (S.traffic.cam && z < MINZ.cam) { zp.textContent = 'Kameralar için yakınlaş'; zp.hidden = false; }
+      else if (S.traffic.nums && z < MINZ.nums) { zp.textContent = 'Kapı numaraları için yakınlaş'; zp.hidden = false; }
+      else zp.hidden = true;
+      const g = map.getBounds().pad(0.25);
+      const box = { s: g.getSouth(), w: g.getWest(), n: g.getNorth(), e: g.getEast() };
+      const keys = ['cam', 'bump', 'sig', 'nums'];
+      for (let i = 0; i < keys.length; i++) {
+        const k = keys[i];
+        if (!S.traffic[k] || z < MINZ[k] || viewBusy[k]) continue;
+        if (box.n - box.s > MAXSPAN[k] || inBox(box, viewDone[k])) continue;
+        viewBusy[k] = true;
+        try {
+          const j = await overpass(INFRA_Q[k](box));
+          if (k === 'nums') addNums(parseNums(j.elements || []));
+          else addInfra(parseInfra(j.elements || []));
+          viewDone[k] = box;
+        } catch (e) {
+          if (Date.now() - lastTrafErr > 30000) { lastTrafErr = Date.now(); toast('Trafik verisi alınamadı'); }
+        }
+        viewBusy[k] = false;
+      }
+    }, 600);
+  }
+  map.on('moveend', loadView);
+
+  // ---- rota üzerindeki kameralar ----
+  function nearestIdx(c, it) {
+    const k = Math.cos(it.lat * Math.PI / 180);
+    let bi = 0, bd = Infinity;
+    for (let i = 0; i < c.length; i++) {
+      const dx = (c[i][1] - it.lng) * k, dy = c[i][0] - it.lat;
+      const d = dx * dx + dy * dy;
+      if (d < bd) { bd = d; bi = i; }
+    }
+    return bi;
+  }
+
+  function drawRouteCams() {
+    grp.route.clearLayers();
+    if (!route || !route.cams) return;
+    route.cams.forEach(function (it) { infraMarker(it, grp.route); });
+  }
+
+  async function loadRouteCams(r) {
+    if (!r || r.cams || r.camsLoading) return;
+    if (r.prof !== 'car') { r.cams = []; return; }
+    r.camsLoading = true;
+    r.camsError = false;
+    const c = r.coords, n = c.length;
+    const step = Math.max(1, Math.floor(n / 180));
+    const pts = [];
+    for (let i = 0; i < n; i += step) pts.push(c[i][0].toFixed(5) + ',' + c[i][1].toFixed(5));
+    pts.push(c[n - 1][0].toFixed(5) + ',' + c[n - 1][1].toFixed(5));
+    const ar = '(around:40,' + pts.join(',') + ')';
+    const q = '[out:json][timeout:30];(node["highway"="speed_camera"]' + ar + ';node["enforcement"~"' + ENF + '"]' + ar + ';);out center 800;';
+    try {
+      const j = await overpass(q, 30000);
+      const items = parseInfra(j.elements || []).filter(function (it) { return CAMKIND[it.kind]; });
+      items.forEach(function (it) { it.idx = nearestIdx(c, it); });
+      items.sort(function (a, b) { return a.idx - b.idx; });
+      addInfra(items);
+      r.cams = items;
+    } catch (e) { r.camsError = true; }
+    r.camsLoading = false;
+    if (route === r) {
+      drawRouteCams();
+      renderRouteCard();
+      renderRouteSheet();
+      updateOverlays();
+    }
+  }
+
+  function updateProg(p) {
+    const c = route.coords;
+    const end = Math.min(c.length, navProg + 400);
+    let best = Infinity, bi = navProg;
+    for (let i = navProg; i < end; i++) {
+      const d = hav(p.lat, p.lng, c[i][0], c[i][1]);
+      if (d < best) { best = d; bi = i; }
+    }
+    if (best < 120) navProg = bi;
+  }
+
+  // ---- çevredeki kameralar (rota yokken sürüş modu) ----
+  let camAnchor = null, camBusy = false, camRetry = 0;
+  async function ensureCamsNear(p) {
+    if (camBusy || Date.now() < camRetry) return;
+    if (camAnchor && hav(p.lat, p.lng, camAnchor.lat, camAnchor.lng) < 1500) return;
+    camBusy = true;
+    try {
+      const ar = '(around:4000,' + p.lat.toFixed(5) + ',' + p.lng.toFixed(5) + ')';
+      const q = '[out:json][timeout:25];(node["highway"="speed_camera"]' + ar + ';node["enforcement"~"' + ENF + '"]' + ar + ';);out center 600;';
+      const j = await overpass(q);
+      addInfra(parseInfra(j.elements || []));
+      camAnchor = { lat: p.lat, lng: p.lng };
+    } catch (e) { camRetry = Date.now() + 30000; }
+    camBusy = false;
+  }
+
+  // ---- hız sınırı ----
+  const EST = { motorway: 120, motorway_link: 60, trunk: 110, trunk_link: 60, primary: 90, primary_link: 50, secondary: 70, secondary_link: 50,
+    tertiary: 50, tertiary_link: 40, unclassified: 50, residential: 50, living_street: 20, service: 30, road: 50 };
+  let curLimit = null, limBusy = false, limPos = null, limT = 0;
+
+  function distToPts(p, pts) {
+    const kx = Math.cos(p.lat * Math.PI / 180) * 111320, ky = 110540;
+    let best = Infinity;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const ax = (pts[i][1] - p.lng) * kx, ay = (pts[i][0] - p.lat) * ky;
+      const bx = (pts[i + 1][1] - p.lng) * kx, by = (pts[i + 1][0] - p.lat) * ky;
+      const dx = bx - ax, dy = by - ay;
+      const l2 = dx * dx + dy * dy;
+      let t = l2 ? (-(ax * dx + ay * dy)) / l2 : 0;
+      t = Math.max(0, Math.min(1, t));
+      const x = ax + t * dx, y = ay + t * dy;
+      const d = Math.sqrt(x * x + y * y);
+      if (d < best) best = d;
+    }
+    return best;
+  }
+
+  async function fetchLimit(p) {
+    if (limBusy) return;
+    const now = Date.now();
+    if (limPos && hav(p.lat, p.lng, limPos.lat, limPos.lng) < 60 && now - limT < 25000) return;
+    limBusy = true;
+    limPos = { lat: p.lat, lng: p.lng };
+    limT = now;
+    try {
+      const q = '[out:json][timeout:15];way(around:22,' + p.lat.toFixed(6) + ',' + p.lng.toFixed(6) + ')["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link|road)$"];out body geom 10;';
+      const j = await overpass(q, 12000);
+      let best = null;
+      (j.elements || []).forEach(function (w) {
+        if (!w.geometry) return;
+        const pts = w.geometry.map(function (g) { return [g.lat, g.lon]; });
+        const d = distToPts(p, pts);
+        const t = w.tags || {};
+        const has = parseMax(t.maxspeed) != null;
+        if (!best || d < best.d - 3 || (Math.abs(d - best.d) <= 3 && has && !best.has)) best = { d: d, t: t, has: has };
+      });
+      if (best && best.d < 30) {
+        const v = parseMax(best.t.maxspeed);
+        if (v) curLimit = { v: v, est: false };
+        else curLimit = EST[best.t.highway] ? { v: EST[best.t.highway], est: true } : null;
+      }
+    } catch (e) { /* sessiz */ }
+    limBusy = false;
+  }
+
+  // ---- uyarı sesi ----
+  let actx = null;
+  function primeAudio() {
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      if (actx.state === 'suspended') actx.resume();
+    } catch (e) {}
+  }
+  function beep() {
+    if (!S.alert || !actx) return;
+    try {
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.frequency.value = 880;
+      g.gain.value = 0.15;
+      o.connect(g);
+      g.connect(actx.destination);
+      o.start();
+      o.stop(actx.currentTime + 0.18);
+    } catch (e) {}
+  }
+  function speakAlert(t) { if (S.alert) speak(t, true); }
+
+  // ---- ileride kamera var mı? ----
+  function bearing(a, b) {
+    const d2r = Math.PI / 180;
+    const y = Math.sin((b.lng - a.lng) * d2r) * Math.cos(b.lat * d2r);
+    const x = Math.cos(a.lat * d2r) * Math.sin(b.lat * d2r) - Math.sin(a.lat * d2r) * Math.cos(b.lat * d2r) * Math.cos((b.lng - a.lng) * d2r);
+    return (Math.atan2(y, x) / d2r + 360) % 360;
+  }
+  function angDiff(a, b) { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; }
+  function hasHeading(p) { return p.heading != null && !isNaN(p.heading) && p.speed != null && p.speed > 1.5; }
+
+  function camAhead(p) {
+    const useRoute = navActive && route && route.cams;
+    const list = useRoute ? route.cams : Object.keys(infra).map(function (k) { return infra[k]; }).filter(function (i) { return CAMKIND[i.kind]; });
+    const head = hasHeading(p);
+    let best = null;
+    for (let i = 0; i < list.length; i++) {
+      const c = list[i];
+      const d = hav(p.lat, p.lng, c.lat, c.lng);
+      if (d > 900) continue;
+      if (useRoute) { if (c.idx < navProg - 2) continue; }
+      else { if (!head) continue; if (angDiff(p.heading, bearing(p, c)) > 55) continue; }
+      if (!best || d < best.d) best = { c: c, d: d };
+    }
+    return best;
+  }
+
+  // ---- sürüş paneli ----
+  const camAlerted = {};
+  let lastOver = 0;
+  function hudOn() { return navActive || driveOn; }
+  function syncHud() { $('hud').hidden = !hudOn(); }
+
+  function hudUpdate(p) {
+    const kmh = (p.speed != null && !isNaN(p.speed)) ? Math.round(p.speed * 3.6) : null;
+    $('hudSpd').querySelector('b').textContent = kmh == null ? '–' : kmh;
+    fetchLimit(p);
+    if (!(navActive && route && route.cams)) ensureCamsNear(p);
+
+    const lim = curLimit;
+    const le = $('hudLimit');
+    if (lim) { le.textContent = (lim.est ? '~' : '') + lim.v; le.className = 'limit' + (lim.est ? ' est' : ''); }
+    else { le.textContent = '–'; le.className = 'limit none'; }
+
+    const over = kmh != null && lim && kmh > lim.v;
+    $('hudSpd').classList.toggle('over', !!over);
+    if (over && !lim.est && kmh >= lim.v + 10 && Date.now() - lastOver > 30000) {
+      lastOver = Date.now();
+      beep();
+      speakAlert('Hız sınırını aşıyorsun');
+    }
+
+    const best = camAhead(p);
+    const chip = $('hudCam');
+    if (best && best.d < 800) {
+      const m = INFRA_META[best.c.kind];
+      chip.hidden = false;
+      chip.textContent = m.emoji + ' ' + fmtDist(best.d) + (best.c.ms ? ' · ' + best.c.ms : '');
+      if (best.d <= 550) {
+        const t0 = camAlerted[best.c.id];
+        if (!t0 || Date.now() - t0 > 180000) {
+          camAlerted[best.c.id] = Date.now();
+          beep();
+          speakAlert('Önünde ' + m.say + ', ' + Math.max(50, Math.round(best.d / 50) * 50) + ' metre');
+        }
+      }
+    } else {
+      chip.hidden = true;
+    }
+  }
+
+  function setDrive(on) {
+    driveOn = on;
+    $('driveFab').classList.toggle('on', on);
+    needWatch('drive', on);
+    syncHud();
+    if (on) {
+      primeAudio();
+      lockScreen();
+      toast('Sürüş modu açık: hız, sınır ve kamera uyarıları');
+      getPos().then(function (p) {
+        map.flyTo([p.lat, p.lng], Math.max(map.getZoom(), 16), { duration: 0.8 });
+        hudUpdate(p);
+      }).catch(function (e) { toast(e.message); });
+    } else {
+      if (!navActive) unlockScreen();
+      $('hudCam').hidden = true;
+    }
+  }
+  $('driveFab').addEventListener('click', function () { setDrive(!driveOn); });
+
+  // ---- trafik ayarları penceresi ----
+  function tog(k, label, on) {
+    return '<label class="toggle"><input type="checkbox" data-k="' + k + '"' + (on ? ' checked' : '') + '><span>' + label + '</span></label>';
+  }
+  $('trafficBtn').addEventListener('click', function () {
+    const t = S.traffic;
+    const m = openModal(
+      '<h3>Trafik ve uyarılar</h3>' +
+      '<p>Veriler OpenStreetMap katkıcılarından gelir, bazı bölgelerde eksik olabilir. Canlı trafik yoğunluğu, canlı kamera görüntüsü ve mobil radar yoktur.</p>' +
+      '<h4>Haritada göster</h4>' +
+      tog('cam', '📷 Hız ve kırmızı ışık kameraları', t.cam) +
+      tog('bump', '🚧 Hız kesiciler (yakınlaşınca)', t.bump) +
+      tog('sig', '🚦 Trafik ışıkları (yakınlaşınca)', t.sig) +
+      tog('nums', '🏠 Kapı numaraları (çok yakınlaşınca)', t.nums) +
+      tog('rain', '☔ Yağmur radarı (anlık)', t.rain) +
+      '<h4>Uyarılar</h4>' +
+      tog('alert', '🔔 Sesli kamera ve hız sınırı uyarısı', S.alert) +
+      '<p>Sürüş modu (hız göstergesi simgesi) ve navigasyon sırasında çalışır.</p>' +
+      '<div class="mrow"><button class="btn primary" data-x="ok">Tamam</button></div>');
+    m.el.addEventListener('change', function (e) {
+      const k = e.target.dataset && e.target.dataset.k;
+      if (!k) return;
+      if (k === 'alert') { S.alert = e.target.checked; if (S.alert) primeAudio(); }
+      else S.traffic[k] = e.target.checked;
+      saveS();
+      applyTraffic();
+    });
+    m.el.addEventListener('click', function (e) { if (e.target.closest('[data-x]')) m.close(); });
+  });
+  // TRAFİK MODÜLÜ BİTİŞ
+
+  // =====================================================
+  //  KAPI NUMARALARI VE FOTOĞRAF MODÜLÜ BAŞLANGIÇ
+  //  Numaralar: OpenStreetMap. Fotoğraflar: Mapillary (anahtarla),
+  //  Wikimedia Commons (anahtarsız), Google Sokak Görünümü (bağlantı)
+  // =====================================================
+  const nums = {};
+
+  function parseNums(els) {
+    const out = [];
+    els.forEach(function (e) {
+      const t = e.tags || {};
+      const no = t['addr:housenumber'];
+      if (!no) return;
+      const lat = e.lat != null ? e.lat : (e.center && e.center.lat);
+      const lng = e.lon != null ? e.lon : (e.center && e.center.lon);
+      if (lat == null || lng == null) return;
+      out.push({
+        id: e.type + '/' + e.id, lat: lat, lng: lng, no: String(no),
+        street: t['addr:street'] || '', sub: t['addr:suburb'] || t['addr:neighbourhood'] || '',
+        city: t['addr:city'] || t['addr:district'] || '', name: t.name || ''
+      });
+    });
+    return out;
+  }
+
+  function addNums(items) {
+    items.forEach(function (it) {
+      if (nums[it.id]) return;
+      nums[it.id] = it;
+      const icon = L.divIcon({ className: '', html: '<div class="hn">' + esc(it.no.slice(0, 7)) + '</div>', iconSize: [34, 18], iconAnchor: [17, 9] });
+      L.marker([it.lat, it.lng], { icon: icon }).addTo(grp.nums).on('click', function () {
+        const title = it.name || ((it.street ? it.street + ' ' : '') + 'No: ' + it.no);
+        const sub = [it.street, 'No ' + it.no, it.sub, it.city].filter(Boolean).join(', ');
+        showTemp(it.lat, it.lng, title, sub, false);
+        focusOn(it.lat, it.lng);
+      });
+    });
+  }
+
+  function safeUrl(u) { return /^https:\/\//.test(String(u || '')) ? String(u) : ''; }
+  function plainText(s) {
+    try { return (new DOMParser().parseFromString(String(s || ''), 'text/html').body.textContent || '').trim(); }
+    catch (e) { return ''; }
+  }
+
+  async function fetchCommons(lat, lng) {
+    const p = {
+      action: 'query', generator: 'geosearch', ggscoord: lat + '|' + lng, ggsradius: '300', ggslimit: '12', ggsnamespace: '6',
+      prop: 'imageinfo', iiprop: 'url|extmetadata', iiurlwidth: '800', format: 'json', origin: '*'
+    };
+    const qs = Object.keys(p).map(function (k) { return k + '=' + encodeURIComponent(p[k]); }).join('&');
+    const r = await fetch('https://commons.wikimedia.org/w/api.php?' + qs);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json();
+    const pages = j.query && j.query.pages ? j.query.pages : {};
+    const out = [];
+    Object.keys(pages).map(function (k) { return pages[k]; }).sort(function (a, b) { return (a.index || 0) - (b.index || 0); }).forEach(function (pg) {
+      const ii = pg.imageinfo && pg.imageinfo[0];
+      if (!ii || !ii.thumburl) return;
+      const md = ii.extmetadata || {};
+      const desc = plainText(md.ImageDescription && md.ImageDescription.value) || String(pg.title || '').replace(/^File:/, '');
+      const by = plainText(md.Artist && md.Artist.value);
+      const lic = plainText(md.LicenseShortName && md.LicenseShortName.value);
+      const src = safeUrl(ii.thumburl);
+      if (!src) return;
+      out.push({
+        src: src, link: safeUrl(ii.descriptionurl), cap: desc.slice(0, 70),
+        full: desc + (by ? ' · Fotoğraf: ' + by : '') + (lic ? ' · Lisans: ' + lic : '') + ' · Wikimedia Commons'
+      });
+    });
+    return out;
+  }
+
+  async function fetchMapillary(lat, lng, token) {
+    const d = 0.0015;
+    const bbox = [lng - d, lat - d, lng + d, lat + d].map(function (v) { return v.toFixed(6); }).join(',');
+    const u = 'https://graph.mapillary.com/images?access_token=' + encodeURIComponent(token) +
+      '&fields=id,thumb_1024_url,captured_at,geometry&bbox=' + bbox + '&limit=100';
+    const r = await fetch(u);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json();
+    const arr = (j.data || []).filter(function (x) { return x.thumb_1024_url && x.geometry && x.geometry.coordinates; }).map(function (x) {
+      const c = x.geometry.coordinates;
+      return { id: x.id, src: safeUrl(x.thumb_1024_url), lat: c[1], lng: c[0], t: x.captured_at, d: hav(lat, lng, c[1], c[0]) };
+    }).filter(function (x) { return x.src; }).sort(function (a, b) { return a.d - b.d; });
+    const picked = [];
+    arr.forEach(function (it) {
+      if (picked.length < 12 && picked.every(function (o) { return hav(it.lat, it.lng, o.lat, o.lng) > 8; })) picked.push(it);
+    });
+    return picked.map(function (it) {
+      const date = it.t ? new Date(it.t).toLocaleDateString('tr-TR') : '';
+      return {
+        src: it.src, link: 'https://www.mapillary.com/app/?pKey=' + encodeURIComponent(it.id),
+        cap: Math.round(it.d) + ' m' + (date ? ' · ' + date : ''),
+        full: 'Sokak fotoğrafı, ' + Math.round(it.d) + ' m uzakta' + (date ? ', ' + date : '') + ' · Mapillary katkıcısı (CC BY-SA)'
+      };
+    });
+  }
+
+  function openPhoto(it) {
+    if (!it) return;
+    const mm = openModal(
+      '<img class="ph-big" src="' + esc(it.src) + '" alt="">' +
+      '<p>' + esc(it.full) + '</p>' +
+      '<div class="mrow">' + (it.link ? '<a class="btn" href="' + esc(it.link) + '" target="_blank" rel="noopener">Kaynak</a>' : '') +
+      '<button class="btn primary" data-x="ok">Kapat</button></div>');
+    mm.el.addEventListener('click', function (e) { if (e.target.closest('[data-x]')) mm.close(); });
+  }
+
+  async function showPhotos(lat, lng, title) {
+    const gl = 'https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=' + lat.toFixed(6) + ',' + lng.toFixed(6);
+    const ml = 'https://www.mapillary.com/app/?lat=' + lat.toFixed(6) + '&lng=' + lng.toFixed(6) + '&z=18';
+    const m = openModal(
+      '<h3>Fotoğraflar</h3><p>' + esc(title) + '</p>' +
+      '<div class="row"><a class="btn primary" href="' + gl + '" target="_blank" rel="noopener">Sokak Görünümü</a>' +
+      '<a class="btn" href="' + ml + '" target="_blank" rel="noopener">Mapillary</a></div>' +
+      '<div id="phBox"><p>Yakındaki fotoğraflar aranıyor…</p></div>' +
+      '<details><summary>Mapillary anahtarı (ücretsiz)</summary>Ev önü sokak fotoğrafları için gerekir. mapillary.com/dashboard/developers adresinde bir uygulama oluştur, Client Token değerini buraya yapıştır.' +
+      '<input id="mlyTok" type="text" placeholder="MLY|..." value="' + esc(S.mly || '') + '" autocapitalize="none" autocomplete="off">' +
+      '<div class="mrow"><button class="btn" data-x="tok">Kaydet ve yenile</button></div></details>' +
+      '<div class="mrow"><button class="btn primary" data-x="ok">Kapat</button></div>');
+    let items = [];
+    m.el.addEventListener('click', function (e) {
+      const f = e.target.closest('figure[data-i]');
+      if (f) { openPhoto(items[+f.dataset.i]); return; }
+      const b = e.target.closest('[data-x]');
+      if (!b) return;
+      if (b.dataset.x === 'ok') m.close();
+      else if (b.dataset.x === 'tok') {
+        S.mly = m.el.querySelector('#mlyTok').value.trim();
+        saveS();
+        m.close();
+        showPhotos(lat, lng, title);
+      }
+    });
+
+    const pm = S.mly ? fetchMapillary(lat, lng, S.mly) : Promise.resolve([]);
+    const res = await Promise.allSettled([pm, fetchCommons(lat, lng)]);
+    const box = m.el.querySelector('#phBox');
+    if (!box) return;
+    const notes = [];
+    if (res[0].status === 'rejected') notes.push('Mapillary yanıt vermedi, anahtar geçersiz olabilir.');
+    if (res[1].status === 'rejected') notes.push('Wikimedia Commons sitesine ulaşılamadı, internetini kontrol et.');
+    if (!S.mly) notes.push('Ev önü fotoğrafları için aşağıdan Mapillary anahtarı ekle ya da Sokak Görünümü düğmesini kullan.');
+    items = (res[0].status === 'fulfilled' ? res[0].value : []).concat(res[1].status === 'fulfilled' ? res[1].value : []);
+    box.innerHTML = (items.length
+      ? '<div class="ph-grid">' + items.map(function (it, i) {
+          return '<figure data-i="' + i + '"><img loading="lazy" src="' + esc(it.src) + '" alt=""><figcaption>' + esc(it.cap) + '</figcaption></figure>';
+        }).join('') + '</div>'
+      : '<p>Bu noktanın yakınında fotoğraf bulunamadı.</p>') +
+      notes.map(function (n) { return '<p>' + esc(n) + '</p>'; }).join('');
+  }
+  // KAPI NUMARALARI VE FOTOĞRAF MODÜLÜ BİTİŞ
+
+  // =====================================================
+  //  MARKA, PAYLAŞIM, HAVA, YAKINDAKİ YERLER, RADAR MODÜLÜ BAŞLANGIÇ
+  // =====================================================
+  // Varsayılan ad ve site adresi. Uygulamadaki Paylaş sekmesinden de değiştirilebilir.
+  const APP = { name: 'Haritam', site: 'https://kaanakan2009e-rgb.github.io/hatita/harita.html' };
+
+  function appName() { return (S.appName || '').trim() || APP.name; }
+  function siteUrl() {
+    const u = (S.siteUrl || '').trim();
+    return /^https?:\/\//.test(u) ? u : APP.site;
+  }
+  function siteLink(lat, lng, title, go) {
+    return siteUrl().split('#')[0] + '#loc=' + lat.toFixed(6) + ',' + lng.toFixed(6) +
+      (title ? '&n=' + encodeURIComponent(title) : '') + (go ? '&go=1' : '');
+  }
+  function applyBrand() {
+    document.title = appName();
+    const sn = $('splashName');
+    if (sn) sn.textContent = appName();
+  }
+  $('appNameIn').value = S.appName || '';
+  $('siteUrlIn').value = S.siteUrl || '';
+  $('appNameIn').placeholder = APP.name;
+  $('siteUrlIn').placeholder = APP.site;
+  $('brandSave').addEventListener('click', function () {
+    const u = $('siteUrlIn').value.trim();
+    if (u && !/^https?:\/\//.test(u)) { toast('Site adresi http:// veya https:// ile başlamalı'); return; }
+    S.appName = $('appNameIn').value.trim();
+    S.siteUrl = u;
+    saveS();
+    applyBrand();
+    toast('Kaydedildi');
+  });
+  $('shareMeBtn').addEventListener('click', function () {
+    toast('Konum aranıyor...');
+    getPos().then(function (p) {
+      shareText(appName(), 'Buradayım - ' + appName(), siteLink(p.lat, p.lng, 'Buradayım'));
+    }).catch(function (e) { toast(e.message); });
+  });
+
+  // ---- hava durumu (Open-Meteo, anahtarsız) ----
+  function wxOf(c) {
+    if (c === 0) return ['☀️', 'Açık'];
+    if (c === 1) return ['🌤️', 'Çoğunlukla açık'];
+    if (c === 2) return ['⛅', 'Parçalı bulutlu'];
+    if (c === 3) return ['☁️', 'Kapalı'];
+    if (c === 45 || c === 48) return ['🌫️', 'Sisli'];
+    if (c >= 51 && c <= 57) return ['🌦️', 'Çiseleme'];
+    if (c >= 61 && c <= 67) return ['🌧️', 'Yağmurlu'];
+    if (c >= 71 && c <= 77) return ['❄️', 'Karlı'];
+    if (c >= 80 && c <= 82) return ['🌧️', 'Sağanak'];
+    if (c === 85 || c === 86) return ['🌨️', 'Kar sağanağı'];
+    if (c >= 95) return ['⛈️', 'Gök gürültülü'];
+    return ['🌡️', 'Hava'];
+  }
+  async function loadWeather(ctx) {
+    const d = cardData();
+    if (!d || card !== ctx) return;
+    try {
+      const u = 'https://api.open-meteo.com/v1/forecast?latitude=' + d.lat.toFixed(4) + '&longitude=' + d.lng.toFixed(4) +
+        '&current=temperature_2m,weather_code,wind_speed_10m&timezone=auto';
+      const r = await fetch(u);
+      if (!r.ok) return;
+      const j = await r.json();
+      const c = j.current;
+      if (!c) return;
+      const w = wxOf(c.weather_code);
+      ctx.wx = w[0] + ' ' + w[1] + ' · ' + Math.round(c.temperature_2m) + '°C · rüzgâr ' + Math.round(c.wind_speed_10m) + ' km/sa';
+      if (card === ctx) renderCard();
+    } catch (e) { /* sessiz */ }
+  }
+
+  // ---- yağmur radarı (RainViewer) ----
+  let rainLayer = null, rainTimer = null;
+  async function applyRain() {
+    clearInterval(rainTimer);
+    if (!S.traffic.rain) {
+      if (rainLayer) { map.removeLayer(rainLayer); rainLayer = null; }
+      return;
+    }
+    try {
+      const r = await fetch('https://api.rainviewer.com/public/weather-maps.json');
+      const j = await r.json();
+      const past = (j.radar && j.radar.past) || [];
+      const last = past[past.length - 1];
+      if (!last) throw new Error('radar');
+      if (rainLayer) map.removeLayer(rainLayer);
+      rainLayer = L.tileLayer(j.host + last.path + '/256/{z}/{x}/{y}/2/1_1.png', {
+        opacity: 0.65, maxNativeZoom: 7, maxZoom: 19, zIndex: 6, attribution: 'Radar: RainViewer'
+      }).addTo(map);
+      rainTimer = setInterval(applyRain, 600000);
+    } catch (e) { toast('Yağmur radarı alınamadı'); }
+  }
+
+  // ---- yakındaki yerler (OpenStreetMap) ----
+  const NEAR = [
+    { k: 'fuel', e: '⛽', n: 'Benzin', q: '["amenity"="fuel"]' },
+    { k: 'pharm', e: '💊', n: 'Eczane', q: '["amenity"="pharmacy"]' },
+    { k: 'ev', e: '🔌', n: 'Şarj', q: '["amenity"="charging_station"]' },
+    { k: 'food', e: '🍽️', n: 'Yemek', q: '["amenity"~"^(restaurant|fast_food)$"]' },
+    { k: 'cafe', e: '☕', n: 'Kafe', q: '["amenity"="cafe"]' },
+    { k: 'atm', e: '🏧', n: 'ATM', q: '["amenity"~"^(atm|bank)$"]' },
+    { k: 'park', e: '🅿️', n: 'Otopark', q: '["amenity"="parking"]' },
+    { k: 'shop', e: '🛒', n: 'Market', q: '["shop"~"^(supermarket|convenience)$"]' },
+    { k: 'hosp', e: '🏥', n: 'Hastane', q: '["amenity"="hospital"]' },
+    { k: 'mosque', e: '🕌', n: 'Cami', q: '["amenity"="place_of_worship"]["religion"="muslim"]' }
+  ];
+  grp.near = L.layerGroup().addTo(map);
+  let nearKey = null;
+
+  $('nearChips').innerHTML = NEAR.map(function (n) {
+    return '<button class="nc chip-pill glass" data-k="' + n.k + '"><span>' + n.e + '</span>' + esc(n.n) + '</button>';
+  }).join('');
+
+  function clearNear() {
+    nearKey = null;
+    grp.near.clearLayers();
+    document.querySelectorAll('.nc.on').forEach(function (x) { x.classList.remove('on'); });
+  }
+
+  function nearDetail(it) {
+    const t = it.t;
+    return [
+      fmtDist(it.d) + ' uzakta',
+      t.brand && t.brand !== it.name ? t.brand : '',
+      t.opening_hours ? 'Saat: ' + String(t.opening_hours).slice(0, 30) : '',
+      t['addr:street'] ? t['addr:street'] + (t['addr:housenumber'] ? ' ' + t['addr:housenumber'] : '') : ''
+    ].filter(Boolean).join(' · ');
+  }
+
+  $('nearChips').addEventListener('click', async function (ev) {
+    const btn = ev.target.closest('.nc');
+    if (!btn) return;
+    const k = btn.dataset.k;
+    if (nearKey === k) { clearNear(); hideResults(); return; }
+    const n = NEAR.find(function (x) { return x.k === k; });
+    clearNear();
+    nearKey = k;
+    btn.classList.add('on');
+    const c = map.getCenter();
+    toast(n.n + ' aranıyor...');
+    try {
+      const q = '[out:json][timeout:25];nwr' + n.q + '(around:2500,' + c.lat.toFixed(5) + ',' + c.lng.toFixed(5) + ');out center 60;';
+      const j = await overpass(q);
+      if (nearKey !== k) return;
+      const items = (j.elements || []).map(function (el) {
+        const lat = el.lat != null ? el.lat : (el.center && el.center.lat);
+        const lng = el.lon != null ? el.lon : (el.center && el.center.lon);
+        if (lat == null || lng == null) return null;
+        const t = el.tags || {};
+        return { lat: lat, lng: lng, t: t, name: t.name || t.brand || t.operator || n.n, d: hav(c.lat, c.lng, lat, lng) };
+      }).filter(Boolean).sort(function (p, q2) { return p.d - q2.d; }).slice(0, 25);
+      if (!items.length) { toast('Yakında bulunamadı'); clearNear(); return; }
+      const icon = L.divIcon({ className: '', html: '<div class="inf" style="--c:#0ea5e9"><span>' + n.e + '</span></div>', iconSize: [26, 26], iconAnchor: [13, 13] });
+      const open = function (it) {
+        showTemp(it.lat, it.lng, it.name, nearDetail(it), false);
+        focusOn(it.lat, it.lng);
+      };
+      items.forEach(function (it) {
+        L.marker([it.lat, it.lng], { icon: icon }).addTo(grp.near).on('click', function () { open(it); });
+      });
+      showResults(items.slice(0, 10).map(function (it) {
+        return { icon: n.e, title: it.name, sub: nearDetail(it), run: function () { hideResults(); open(it); } };
+      }));
+      map.fitBounds(L.latLngBounds(items.slice(0, 15).map(function (it) { return [it.lat, it.lng]; }).concat([[c.lat, c.lng]])), { padding: [60, 60], maxZoom: 16 });
+    } catch (e) {
+      toast('Arama başarısız, internetini kontrol et');
+      clearNear();
+    }
+  });
+
+  applyBrand();
+  // MARKA, PAYLAŞIM, HAVA, YAKINDAKİ YERLER, RADAR MODÜLÜ BİTİŞ
+
+  // =====================================================
+  //  Başlat
+  // =====================================================
+  hydrate(document);
+  applyTheme();
+  setLayer(LAYER_OBJS[S.layer] ? S.layer : (isDark() ? 'dark' : 'osm'));
+  points.forEach(addMarker);
+  renderAll();
+  fillShareInputs();
+  updateShareUI();
+  netState();
+  if (window.matchMedia) {
+    try {
+      window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function () {
+        if (S.theme === 'auto') applyThemeAndLayer(true);
+      });
+    } catch (e) {}
+  }
+  if (points.length) {
+    map.fitBounds(L.latLngBounds(points.map(function (p) { return [p.lat, p.lng]; })), { padding: [60, 60], maxZoom: 15 });
+  }
+  applyTraffic();
+  handleHash();
+
+  if (S.connected && S.fbUrl && S.room) {
+    startPolling();
+    poll();
+    if (S.shareLoc) needWatch('share', true);
+  } else {
+    S.connected = false;
+  }
+
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+    navigator.serviceWorker.register('sw.js').catch(function () {});
+  }
+
+  setTimeout(function () { $('splash').classList.add('out'); }, 700);
+  setTimeout(function () { const s = $('splash'); if (s) s.remove(); }, 1400);
+})();
+</script>
+</body>
+</html>
